@@ -17,7 +17,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reportsDirectory: 'coverage',
-      reporter: ['text', 'lcov'],
+      reporter: ['text', 'lcov', 'cobertura'],
       // Entrypoint and barrel files are never imported by tests
       include: [
         'cli/src/**/*.{ts,tsx}',
