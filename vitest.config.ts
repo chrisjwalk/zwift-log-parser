@@ -17,6 +17,22 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reportsDirectory: 'coverage',
+      reporter: ['text', 'lcov', 'cobertura'],
+      // Entrypoint and barrel files are never imported by tests
+      include: [
+        'cli/src/**/*.{ts,tsx}',
+        'core/src/**/*.ts',
+        '!cli/src/main.tsx',
+        '!core/src/index.ts',
+      ],
+      // Per-file thresholds, enforced by vitest (mirrors angular-cli-netcore-ngrx-starter)
+      thresholds: {
+        perFile: true,
+        lines: 80,
+        statements: 80,
+        functions: 60,
+        branches: 70,
+      },
     },
   },
 });
