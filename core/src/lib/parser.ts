@@ -95,7 +95,7 @@ export class ZwiftLogParser {
     // Extract GPU info — strip API descriptor suffix (e.g. "/PCIe/SSE2")
     const gpuMatch = content.match(/Graphics Renderer: ([^\n]+)/);
     if (gpuMatch) {
-      metadata.gpu = gpuMatch[1].trim().replace(/\/.*$/, '').trim();
+      metadata.gpu = gpuMatch[1].trim().split('/')[0].trim();
     }
 
     // Extract GPU Driver version
@@ -686,8 +686,10 @@ export class ZwiftLogParser {
   parseDevices(content: string): PairedDevice[] {
     const deviceMap = new Map<string, Set<string>>();
     const deviceOrder: string[] = [];
+    // Delimiters are exclusive character classes — avoids ReDoS-prone lazy
+    // groups on uncontrolled log content (CodeQL polynomial-regex finding).
     const regex =
-      /\] INFO LEVEL: \[BLE\] Device selected for role \(device: (.+?), role: (.+?)\)/g;
+      /\] INFO LEVEL: \[BLE\] Device selected for role \(device: ([^,]+), role: ([^)]+)\)/g;
     let match;
     while ((match = regex.exec(content)) !== null) {
       const name = match[1].trim();
