@@ -4,10 +4,6 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to release (must match package.json, e.g. 0.0.1)'
-        required: true
 
 permissions:
   contents: write
@@ -27,18 +23,17 @@ jobs:
 
       - name: Resolve release version
         id: version
+        # The version always comes from package.json; tag pushes must match it
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="${{ inputs.version }}"
-          fi
           PACKAGE_VERSION="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version)")"
-          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
-            echo "::error::Release version $VERSION does not match package.json version $PACKAGE_VERSION"
-            exit 1
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            if [ "$TAG" != "$PACKAGE_VERSION" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $PACKAGE_VERSION"
+              exit 1
+            fi
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
