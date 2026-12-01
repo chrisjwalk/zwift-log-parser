@@ -55,6 +55,12 @@ jobs:
           npm install --prefix /tmp/tarball-test "$TGZ"
           /tmp/tarball-test/node_modules/.bin/zwift-log-parser --version
 
+      - name: Publish to npm
+        if: ${{ secrets.NPM_TOKEN != '' }}
+        run: npm publish ./dist/zwift-log-parser-*.tgz
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
       - name: Create GitHub Release
         run: gh release create "$GITHUB_REF_NAME" dist/zwift-log-parser-*.tgz --generate-notes
         env:
