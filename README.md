@@ -29,6 +29,15 @@ zwift-log-parser /path/to/your/Log.txt
 
 Requires Node.js.
 
+### From npm
+
+Once the package is published to the npm registry:
+
+```bash
+npm install -g zwift-log-parser
+zwift-log-parser /path/to/your/Log.txt
+```
+
 ### Local Development
 
 ```bash
