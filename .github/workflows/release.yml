@@ -56,8 +56,14 @@ jobs:
           /tmp/tarball-test/node_modules/.bin/zwift-log-parser --version
 
       - name: Publish to npm
-        if: ${{ secrets.NPM_TOKEN != '' }}
-        run: npm publish ./dist/zwift-log-parser-*.tgz
+        # Note: the secrets context is not available in `if:` conditions —
+        # gate on the injected token in the shell instead
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            npm publish ./dist/zwift-log-parser-*.tgz
+          else
+            echo "NPM_TOKEN secret not configured — skipping npm publish"
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
