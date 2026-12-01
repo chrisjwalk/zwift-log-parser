@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - name: Verify tag matches package version
+        run: |
+          VERSION="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version)")"
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::Tag v$TAG does not match package.json version $VERSION"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun lint
+
+      - name: Test
+        run: bun test
+
+      - name: Clean previous build artifacts
+        run: bun run clean
+
+      - name: Build
+        run: bun run build
+
+      - name: Pack
+        run: bun run pack
+
+      - name: Smoke test tarball
+        run: |
+          # Use an absolute path — a bare dist/...tgz is parsed as npm's git-host shorthand
+          TGZ=$(ls "$PWD"/dist/zwift-log-parser-*.tgz)
+          mkdir -p /tmp/tarball-test
+          npm install --prefix /tmp/tarball-test "$TGZ"
+          /tmp/tarball-test/node_modules/.bin/zwift-log-parser --version
+
+      - name: Create GitHub Release
+        run: gh release create "$GITHUB_REF_NAME" dist/zwift-log-parser-*.tgz --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
