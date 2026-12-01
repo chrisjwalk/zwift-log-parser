@@ -15,12 +15,19 @@ A TypeScript command-line tool for parsing and analyzing Zwift activity log file
 
 ## Installation
 
-### From npm
+### From a GitHub Release
+
+Every release ships an npm package tarball attached to the release page —
+no cloning required. Get the tarball URL from
+<https://github.com/chrisjwalk/zwift-log-parser/releases/latest>, then:
 
 ```bash
-npm install -g zwift-log-parser
+# replace v0.0.1 with the release you want
+npm install -g https://github.com/chrisjwalk/zwift-log-parser/releases/download/v0.0.1/zwift-log-parser-0.0.1.tgz
 zwift-log-parser /path/to/your/Log.txt
 ```
+
+Requires Node.js.
 
 ### Local Development
 
@@ -162,6 +169,19 @@ bun lint                 # Lint all source files with ESLint
 bun run clean            # Remove build artifacts
 bun run pack             # Create npm tarball in dist/
 ```
+
+### Cutting a Release
+
+1. Bump `version` in `package.json`
+2. Tag and push:
+
+```bash
+git tag v0.0.1 && git push origin v0.0.1
+```
+
+The release workflow verifies the tag matches `package.json` version, runs
+lint + tests, builds, smoke-tests the tarball, and attaches
+`zwift-log-parser-<version>.tgz` to a GitHub Release.
 
 ### Development Workflow
 
