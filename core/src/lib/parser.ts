@@ -696,13 +696,19 @@ export class ZwiftLogParser {
       const start = content.indexOf(marker, searchFrom);
       if (start === -1) break;
       const nameStart = start + marker.length;
+      // Delimiters must sit on the same line — the original regex's capture
+      // groups could not span newlines, and an unbounded search would swallow
+      // the next entry when a line is malformed
+      const lineEnd = content.indexOf('\n', start);
+      const pastLine = (pos: number) =>
+        pos === -1 || (lineEnd !== -1 && pos > lineEnd);
       const nameEnd = content.indexOf(roleMarker, nameStart);
-      if (nameEnd === -1) {
+      if (nameEnd === -1 || pastLine(nameEnd)) {
         searchFrom = start + 1; // malformed — keep scanning like a regex would
         continue;
       }
       const roleEnd = content.indexOf(')', nameEnd);
-      if (roleEnd === -1) {
+      if (roleEnd === -1 || pastLine(roleEnd)) {
         searchFrom = start + 1;
         continue;
       }
