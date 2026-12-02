@@ -686,21 +686,45 @@ export class ZwiftLogParser {
   parseDevices(content: string): PairedDevice[] {
     const deviceMap = new Map<string, Set<string>>();
     const deviceOrder: string[] = [];
-    // Delimiters are exclusive character classes — avoids ReDoS-prone lazy
-    // groups on uncontrolled log content (CodeQL polynomial-regex finding).
-    const regex =
-      /\] INFO LEVEL: \[BLE\] Device selected for role \(device: ([^,]+), role: ([^)]+)\)/g;
-    let match;
-    while ((match = regex.exec(content)) !== null) {
-      const name = match[1].trim();
-      const role = match[2].trim();
-      // Skip empty names and numeric placeholders like "[0]"
-      if (!name || /^\[?\d+\]?$/.test(name)) continue;
+    // Pure string scanning — no regex. CodeQL flags even character-class
+    // regexes here as polynomial on uncontrolled log content (the classes
+    // can consume subsequent lines' prefix text and force re-scans).
+    const marker = '] INFO LEVEL: [BLE] Device selected for role (device: ';
+    const roleMarker = ', role: ';
+    let searchFrom = 0;
+    while (searchFrom < content.length) {
+      const start = content.indexOf(marker, searchFrom);
+      if (start === -1) break;
+      const nameStart = start + marker.length;
+      // Delimiters must sit on the same line — the original regex's capture
+      // groups could not span newlines, and an unbounded search would swallow
+      // the next entry when a line is malformed
+      const lineEnd = content.indexOf('\n', start);
+      const pastLine = (pos: number) =>
+        pos === -1 || (lineEnd !== -1 && pos > lineEnd);
+      const nameEnd = content.indexOf(roleMarker, nameStart);
+      if (nameEnd === -1 || pastLine(nameEnd)) {
+        searchFrom = start + 1; // malformed — keep scanning like a regex would
+        continue;
+      }
+      const roleEnd = content.indexOf(')', nameEnd);
+      if (roleEnd === -1 || pastLine(roleEnd)) {
+        searchFrom = start + 1;
+        continue;
+      }
+      const name = content.slice(nameStart, nameEnd).trim();
+      const role = content.slice(nameEnd + roleMarker.length, roleEnd).trim();
+      // Skip empty names/roles and numeric placeholders like "[0]"
+      if (!name || !role || /^\[?\d+\]?$/.test(name)) {
+        searchFrom = roleEnd + 1;
+        continue;
+      }
       if (!deviceMap.has(name)) {
         deviceMap.set(name, new Set());
         deviceOrder.push(name);
       }
       deviceMap.get(name)!.add(role);
+      searchFrom = roleEnd + 1;
     }
     return deviceOrder.map((name) => ({
       name,

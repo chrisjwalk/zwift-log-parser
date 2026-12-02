@@ -372,6 +372,58 @@ describe('ZwiftLogParser', () => {
       expect(result[0].name).toBe('HR Strap 62300');
     });
 
+    it('skips malformed entries missing the role delimiter and keeps scanning', () => {
+      const content = [
+        '[10:00:00] INFO LEVEL: [BLE] Device selected for role (device: Broken without delimiter',
+        deviceLine('Wahoo KICKR B087', 'Power'),
+      ].join('\n');
+      const result = parser.parseDevices(content);
+      expect(result).toHaveLength(1);
+      expect(result[0].name).toBe('Wahoo KICKR B087');
+    });
+
+    it('skips malformed entries missing the closing paren and keeps scanning', () => {
+      const content = [
+        '[10:00:00] INFO LEVEL: [BLE] Device selected for role (device: Broken, role: Power',
+        deviceLine('Wahoo KICKR B087', 'Power'),
+      ].join('\n');
+      const result = parser.parseDevices(content);
+      expect(result).toHaveLength(1);
+      expect(result[0].name).toBe('Wahoo KICKR B087');
+    });
+
+    it('does not let a malformed entry swallow the following line', () => {
+      // No closing paren on line one — the entry on line two must still parse
+      const content = [
+        '[10:00:00] INFO LEVEL: [BLE] Device selected for role (device: Broken, role: Power',
+        deviceLine('Wahoo KICKR B087', 'Power'),
+      ].join('\n');
+      const result = parser.parseDevices(content);
+      expect(result).toHaveLength(1);
+      expect(result[0].name).toBe('Wahoo KICKR B087');
+      expect(result[0].roles).toEqual(['Power']);
+    });
+
+    it('skips entries with an empty device name', () => {
+      const content = [
+        deviceLine('', 'Power'),
+        deviceLine('Wahoo KICKR B087', 'Power'),
+      ].join('\n');
+      const result = parser.parseDevices(content);
+      expect(result).toHaveLength(1);
+      expect(result[0].name).toBe('Wahoo KICKR B087');
+    });
+
+    it('skips entries with an empty role', () => {
+      const content = [
+        '[10:00:00] INFO LEVEL: [BLE] Device selected for role (device: Wahoo KICKR B087, role: )',
+        deviceLine('HR Strap 62300', 'HR'),
+      ].join('\n');
+      const result = parser.parseDevices(content);
+      expect(result).toHaveLength(1);
+      expect(result[0].name).toBe('HR Strap 62300');
+    });
+
     it('parses multiple distinct devices', () => {
       const content = [
         deviceLine('Wahoo KICKR B087', 'Power'),
