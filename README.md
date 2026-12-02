@@ -2,6 +2,12 @@
 
 A TypeScript command-line tool for parsing and analyzing Zwift activity log files. Built with [Bun](https://bun.sh) and [React Ink](https://github.com/vadimdemedes/ink).
 
+> **Looking for TrainerDX?** This project was inspired by
+> [TrainerDX](https://trainerdx.com/) (formerly Zwiftalizer), which shut down
+> permanently on November 30, 2026. Zwift Log Parser carries on that spirit as
+> an open-source, self-hosted alternative — parse your logs locally for FPS
+> analysis, route tracking, device diagnostics, and more.
+
 ## Features
 
 - 📊 **FPS Analysis** — Visualize frame rate performance with ASCII graphs and statistics
