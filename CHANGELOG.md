@@ -1,0 +1,28 @@
+# Changelog
+
+## [0.4.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.3.0...zwift-log-parser-v0.4.0) (2026-12-02)
+
+
+### Features
+
+* add GitHub Pages landing site ([#36](https://github.com/chrisjwalk/zwift-log-parser/issues/36)) ([6e83604](https://github.com/chrisjwalk/zwift-log-parser/commit/6e83604cdfc892ead76260d8dd0544f601279235))
+* add TrainerDX comparison table to the landing page (closes [#41](https://github.com/chrisjwalk/zwift-log-parser/issues/41)) ([#45](https://github.com/chrisjwalk/zwift-log-parser/issues/45)) ([61055e7](https://github.com/chrisjwalk/zwift-log-parser/commit/61055e7c0e6171276acc8e19b460217ace8d3a26))
+* allow releasing from the GitHub UI (workflow_dispatch) ([#26](https://github.com/chrisjwalk/zwift-log-parser/issues/26)) ([0cb14e2](https://github.com/chrisjwalk/zwift-log-parser/commit/0cb14e26990d1d923ac01ad9f34863d7088e967c))
+* automate releases with release-please ([#52](https://github.com/chrisjwalk/zwift-log-parser/issues/52)) ([e691cc8](https://github.com/chrisjwalk/zwift-log-parser/commit/e691cc88d3cdf89a535bd4e8383dac939ff0aa39))
+* migrate to Bun runtime + React Ink CLI ([dbcc1e6](https://github.com/chrisjwalk/zwift-log-parser/commit/dbcc1e67452c63de93d3b6f7f42f1dc1a0d36923))
+* migrate to Bun runtime + React Ink CLI ([4c87d15](https://github.com/chrisjwalk/zwift-log-parser/commit/4c87d150768abeb4f5b8d2346837862545d80c82))
+* publish installable tarball via GitHub Releases (closes [#19](https://github.com/chrisjwalk/zwift-log-parser/issues/19)) ([#20](https://github.com/chrisjwalk/zwift-log-parser/issues/20)) ([91698d5](https://github.com/chrisjwalk/zwift-log-parser/commit/91698d51268053b84d3f145251e712d593ace4c9))
+* publish to npm on release when NPM_TOKEN secret is present ([#22](https://github.com/chrisjwalk/zwift-log-parser/issues/22)) ([52422b5](https://github.com/chrisjwalk/zwift-log-parser/commit/52422b513d9d51105fd548a8a72e5f424229159e))
+* ship standalone executables in GitHub Releases (closes [#37](https://github.com/chrisjwalk/zwift-log-parser/issues/37)) ([#42](https://github.com/chrisjwalk/zwift-log-parser/issues/42)) ([b9785eb](https://github.com/chrisjwalk/zwift-log-parser/commit/b9785eb60917696588e980eecf87bf60887652a7))
+* switch npm publish to trusted publishing (OIDC), drop NPM_TOKEN ([#48](https://github.com/chrisjwalk/zwift-log-parser/issues/48)) ([07da103](https://github.com/chrisjwalk/zwift-log-parser/commit/07da1038da688987e28fdb8c79dd70263da91de0))
+
+
+### Bug Fixes
+
+* address Dependabot and CodeQL security alerts ([#7](https://github.com/chrisjwalk/zwift-log-parser/issues/7)) ([6b4ddda](https://github.com/chrisjwalk/zwift-log-parser/commit/6b4ddda400a86e56a5dfa9a1fdb4d4eb3efe06ca))
+* make tests compatible with bun test runner ([7de0798](https://github.com/chrisjwalk/zwift-log-parser/commit/7de0798bfd5b603d49c21a1b3fc0c919ae6ee614))
+* remove Nx ESLint rules and resolve all lint warnings ([e38dc3a](https://github.com/chrisjwalk/zwift-log-parser/commit/e38dc3a77d7f7e7bc2e91d3349624ace2785baa8))
+* remove secrets context from step if condition in release workflow (closes [#23](https://github.com/chrisjwalk/zwift-log-parser/issues/23)) ([#24](https://github.com/chrisjwalk/zwift-log-parser/issues/24)) ([45ce0a3](https://github.com/chrisjwalk/zwift-log-parser/commit/45ce0a3eeb52c3ab5e79c259cb51b5c0dbfcfe75))
+* restore FPS-per-world grouping ([9509ee9](https://github.com/chrisjwalk/zwift-log-parser/commit/9509ee930b5a72c2945bd000e482b3a98db2b0c9))
+* rewrite parseDevices without regex to clear CodeQL ReDoS alert [#13](https://github.com/chrisjwalk/zwift-log-parser/issues/13) ([#32](https://github.com/chrisjwalk/zwift-log-parser/issues/32)) ([498bd88](https://github.com/chrisjwalk/zwift-log-parser/commit/498bd88ede50799fbb958529857416f2af3b6c1b))
+* write npm registry auth to .npmrc before publishing (closes [#27](https://github.com/chrisjwalk/zwift-log-parser/issues/27)) ([#28](https://github.com/chrisjwalk/zwift-log-parser/issues/28)) ([94e3b71](https://github.com/chrisjwalk/zwift-log-parser/commit/94e3b71f60241ca53370ebcda2241abcc63edcdc))
