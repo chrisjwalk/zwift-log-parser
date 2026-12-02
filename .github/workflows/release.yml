@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # npm trusted publishing (OIDC)
 
 jobs:
   release:
@@ -65,20 +66,10 @@ jobs:
           /tmp/tarball-test/node_modules/.bin/zwift-log-parser --version
 
       - name: Publish to npm
-        # Note: the secrets context is not available in `if:` conditions —
-        # gate on the injected token in the shell instead
-        run: |
-          if [ -n "$NODE_AUTH_TOKEN" ]; then
-            # npm only honors NODE_AUTH_TOKEN for a registry when the auth
-            # line exists in .npmrc (setup-node's registry-url does this;
-            # we don't use it, so write it ourselves)
-            echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
-            npm publish ./dist/zwift-log-parser-*.tgz
-          else
-            echo "NPM_TOKEN secret not configured — skipping npm publish"
-          fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # No token: npm trusted publishing exchanges the OIDC token from
+        # GitHub Actions for registry auth — requires the trusted publisher
+        # to be configured on the npm package settings
+        run: npm publish --provenance ./dist/zwift-log-parser-*.tgz
 
       - name: Create GitHub Release
         # gh release create makes the v<version> tag if it doesn't exist yet
