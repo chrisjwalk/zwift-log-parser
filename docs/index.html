@@ -57,13 +57,16 @@
       padding: 4px 10px; cursor: pointer; flex-shrink: 0;
     }
     button.copy:hover { color: var(--text); border-color: var(--accent); }
-    .snippet { position: relative; }
-    .snippet + .snippet { margin-top: 8px; }
-    .snippet button.copy {
-      position: absolute; top: 8px; right: 8px;
-      background: rgba(22,27,34,.9);
+    .snippet {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: var(--code-bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px 8px 14px;
     }
-    .snippet code { padding-right: 76px; }
+    .snippet + .snippet { margin-top: 8px; }
+    .snippet button.copy { position: static; flex-shrink: 0; }
+    .step .snippet code {
+      margin-top: 0; flex: 1; overflow-x: auto; white-space: nowrap;
+    }
     .cta { margin-top: 28px; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
     .btn {
       display: inline-block; padding: 10px 22px; border-radius: 8px;
