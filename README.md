@@ -35,6 +35,19 @@ zwift-log-parser /path/to/your/Log.txt
 
 Requires Node.js.
 
+### Standalone binaries
+
+No Node.js? Every release ships self-contained executables for Windows,
+macOS, and Linux (x64 + arm64) — grab one from the
+[releases page](https://github.com/chrisjwalk/zwift-log-parser/releases/latest),
+then:
+
+```bash
+# e.g. on Linux
+chmod +x zwift-log-parser-linux-x64
+./zwift-log-parser-linux-x64 /path/to/your/Log.txt
+```
+
 ### From a GitHub Release
 
 Every release also ships an npm package tarball attached to the release page —

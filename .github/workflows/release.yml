@@ -53,6 +53,9 @@ jobs:
       - name: Pack
         run: bun run pack
 
+      - name: Compile standalone binaries
+        run: bun run compile
+
       - name: Smoke test tarball
         run: |
           # Use an absolute path — a bare dist/...tgz is parsed as npm's git-host shorthand
@@ -79,6 +82,6 @@ jobs:
 
       - name: Create GitHub Release
         # gh release create makes the v<version> tag if it doesn't exist yet
-        run: gh release create "v${{ steps.version.outputs.version }}" dist/zwift-log-parser-*.tgz --generate-notes
+        run: gh release create "v${{ steps.version.outputs.version }}" dist/zwift-log-parser-*.tgz dist/bin/* --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
