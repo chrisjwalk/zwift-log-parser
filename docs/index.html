@@ -50,6 +50,20 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
     .install .prompt { color: var(--accent); user-select: none; }
+    button.copy {
+      background: var(--bg-soft); color: var(--text-dim);
+      border: 1px solid var(--border); border-radius: 6px;
+      font: 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 4px 10px; cursor: pointer; flex-shrink: 0;
+    }
+    button.copy:hover { color: var(--text); border-color: var(--accent); }
+    .snippet { position: relative; }
+    .snippet + .snippet { margin-top: 8px; }
+    .snippet button.copy {
+      position: absolute; top: 8px; right: 8px;
+      background: rgba(22,27,34,.9);
+    }
+    .snippet code { padding-right: 76px; }
     .cta { margin-top: 28px; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
     .btn {
       display: inline-block; padding: 10px 22px; border-radius: 8px;
@@ -156,6 +170,7 @@
       <div class="install">
         <span class="prompt">$</span>
         <span>npm install -g zwift-log-parser</span>
+        <button class="copy" data-copy="npm install -g zwift-log-parser" aria-label="Copy install command">Copy</button>
       </div>
       <div class="cta">
         <a class="btn primary" href="#quickstart">Get started</a>
@@ -288,21 +303,21 @@ samples</pre>
         <div class="step">
           <div>
             <p>Install it globally — via npm, or Bun if you prefer:</p>
-            <code>npm install -g zwift-log-parser</code>
-            <code>bun install -g zwift-log-parser</code>
+            <div class="snippet"><button class="copy" aria-label="Copy command">Copy</button><code>npm install -g zwift-log-parser</code></div>
+            <div class="snippet"><button class="copy" aria-label="Copy command">Copy</button><code>bun install -g zwift-log-parser</code></div>
           </div>
         </div>
         <div class="step">
           <div>
             <p>Point it at a Zwift log (no path? an interactive picker launches):</p>
-            <code>zwift-log-parser /path/to/your/Log.txt</code>
+            <div class="snippet"><button class="copy" aria-label="Copy command">Copy</button><code>zwift-log-parser /path/to/your/Log.txt</code></div>
           </div>
         </div>
         <div class="step">
           <div>
             <p>Slice and dice with flags — metadata and routes only, or JSON for your own scripts:</p>
-            <code>zwift-log-parser Log.txt --metadata --routes</code>
-            <code>zwift-log-parser Log.txt --json</code>
+            <div class="snippet"><button class="copy" aria-label="Copy command">Copy</button><code>zwift-log-parser Log.txt --metadata --routes</code></div>
+            <div class="snippet"><button class="copy" aria-label="Copy command">Copy</button><code>zwift-log-parser Log.txt --json</code></div>
           </div>
         </div>
       </div>
@@ -321,5 +336,43 @@ samples</pre>
       <p class="small">Inspired by TrainerDX (formerly Zwiftalizer), shut down Nov 30, 2026. Not affiliated with or endorsed by Zwift, Inc. or TrainerDX.</p>
     </div>
   </footer>
+<script>
+  document.querySelectorAll('button.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var code = btn.parentElement.querySelector('code');
+      var text = btn.dataset.copy || (code ? code.textContent.trim() : '');
+      copyText(text, btn);
+    });
+  });
+
+  function copyText(text, btn) {
+    function done() {
+      btn.textContent = 'Copied!';
+      btn.style.borderColor = 'var(--accent)';
+      btn.style.color = 'var(--accent)';
+      setTimeout(function () {
+        btn.textContent = 'Copy';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+      }, 1600);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { fallback(text); done(); });
+    } else {
+      fallback(text); done();
+    }
+  }
+
+  function fallback(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+</script>
 </body>
 </html>
