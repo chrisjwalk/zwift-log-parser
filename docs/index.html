@@ -145,7 +145,11 @@
       .hero h1 { font-size: 32px; }
       .hero .tagline { font-size: 17px; }
       header .wrap { flex-wrap: wrap; }
-      nav { gap: 8px; font-size: 12px; }
+      nav {
+        margin-left: 0; width: 100%; padding-top: 10px;
+        justify-content: space-between; gap: 0; font-size: 12px;
+      }
+      nav a { white-space: nowrap; }
       .install { font-size: 13px; padding: 10px 14px; flex-wrap: wrap; justify-content: center; }
       button.copy { display: none; }
       .snippet { padding: 8px 14px; }
