@@ -14,7 +14,8 @@
   "files": [
     "dist",
     "bin",
-    "README.md"
+    "README.md",
+    "!dist/bin"
   ],
   "workspaces": [
     "core",
@@ -22,6 +23,7 @@
   ],
   "scripts": {
     "build": "bun run scripts/build.ts",
+    "compile": "bun run scripts/compile.ts",
     "start": "node dist/cli/main.js",
     "dev": "bun run cli/src/main.tsx",
     "clean": "rimraf dist",
