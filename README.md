@@ -120,6 +120,13 @@ zwift-log-parser ~/Documents/Zwift/Logs/Log.txt --no-routes --no-metadata
 
 ## Sample Output
 
+<details>
+<summary>📸 Click to see a screenshot of the full output</summary>
+
+![Zwift Log Parser terminal output](assets/terminal.svg)
+
+</details>
+
 ```
 🚴 Zwift Log Parser v0.0.2
 

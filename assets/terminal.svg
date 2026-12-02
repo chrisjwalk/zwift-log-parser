@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="1376" viewBox="0 0 840 1376" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+<rect width="840" height="1376" rx="10" fill="#010409"/>
+<rect x="1" y="1" width="838" height="1374" rx="9" fill="none" stroke="#30363d" stroke-width="1"/>
+<rect width="840" height="32" rx="10" fill="#161b22"/>
+<rect y="22" width="840" height="10" fill="#161b22"/>
+<circle cx="26" cy="16" r="6" fill="#f85149"/>
+<circle cx="46" cy="16" r="6" fill="#d29922"/>
+<circle cx="66" cy="16" r="6" fill="#3fb950"/>
+<text x="420.0" y="20" font-size="12" fill="#8b949e" text-anchor="middle">zwift-log-parser ~/Documents/Zwift/Logs/Log.txt</text>
+<text x="24" y="78" font-size="13" fill="#c9d1d9" xml:space="preserve">🚴 Zwift Log Parser v0.0.2</text>
+<text x="24" y="96" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="114" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="132" font-size="13" fill="#c9d1d9" xml:space="preserve">  Session Information</text>
+<text x="24" y="150" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="168" font-size="13" fill="#c9d1d9" xml:space="preserve">  Log Date/Time:  21:09:07 2026-01-08</text>
+<text x="24" y="186" font-size="13" fill="#c9d1d9" xml:space="preserve">  Duration:       1h 52m 46s</text>
+<text x="24" y="204" font-size="13" fill="#c9d1d9" xml:space="preserve">  Game Version:   1.104.4(157262) rc/1.104.4</text>
+<text x="24" y="222" font-size="13" fill="#c9d1d9" xml:space="preserve">  Device:         PC</text>
+<text x="24" y="240" font-size="13" fill="#c9d1d9" xml:space="preserve">  Config:         Shipping</text>
+<text x="24" y="258" font-size="13" fill="#c9d1d9" xml:space="preserve">  Launcher:       1.1.14</text>
+<text x="24" y="276" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="294" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="312" font-size="13" fill="#c9d1d9" xml:space="preserve">  System Information</text>
+<text x="24" y="330" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="348" font-size="13" fill="#c9d1d9" xml:space="preserve">  GPU:            NVIDIA GeForce RTX 5060</text>
+<text x="24" y="366" font-size="13" fill="#c9d1d9" xml:space="preserve">  Driver:         4.6.0 NVIDIA 591.74</text>
+<text x="24" y="384" font-size="13" fill="#c9d1d9" xml:space="preserve">  CPU:            Core i5-12600KF</text>
+<text x="24" y="402" font-size="13" fill="#c9d1d9" xml:space="preserve">  RAM:            64GB</text>
+<text x="24" y="420" font-size="13" fill="#c9d1d9" xml:space="preserve">  Resolution:     1920x1080</text>
+<text x="24" y="438" font-size="13" fill="#c9d1d9" xml:space="preserve">  Shadow Res:     2048x2048</text>
+<text x="24" y="456" font-size="13" fill="#c9d1d9" xml:space="preserve">  Graphics:       ultra</text>
+<text x="24" y="474" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="492" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="510" font-size="13" fill="#c9d1d9" xml:space="preserve">  Network</text>
+<text x="24" y="528" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="546" font-size="13" fill="#c9d1d9" xml:space="preserve">  TCP Disconnects:3</text>
+<text x="24" y="564" font-size="13" fill="#c9d1d9" xml:space="preserve">  UDP Timeouts:   3</text>
+<text x="24" y="582" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="600" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="618" font-size="13" fill="#c9d1d9" xml:space="preserve">  Devices</text>
+<text x="24" y="636" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="654" font-size="13" fill="#c9d1d9" xml:space="preserve">  Wahoo KICKR B087 71     Power, Cadence, Controllable Trainer</text>
+<text x="24" y="672" font-size="13" fill="#c9d1d9" xml:space="preserve">  Zwift Ride 3A16         ZP User Input</text>
+<text x="24" y="690" font-size="13" fill="#c9d1d9" xml:space="preserve">  Zwift Click C865        Virtual Shifter Input</text>
+<text x="24" y="708" font-size="13" fill="#c9d1d9" xml:space="preserve">  HR Strap 62300          HR</text>
+<text x="24" y="726" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="744" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="762" font-size="13" fill="#c9d1d9" xml:space="preserve">  Worlds</text>
+<text x="24" y="780" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="798" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="816" font-size="13" fill="#c9d1d9" xml:space="preserve">  Watopia</text>
+<text x="24" y="834" font-size="13" fill="#c9d1d9" xml:space="preserve">    • Triple Flat Loops</text>
+<text x="24" y="852" font-size="13" fill="#c9d1d9" xml:space="preserve">    • The Big Ring</text>
+<text x="24" y="870" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="888" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="906" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="924" font-size="13" fill="#c9d1d9" xml:space="preserve">  FPS Analysis</text>
+<text x="24" y="942" font-size="13" fill="#c9d1d9" xml:space="preserve">═══════════════════════════════════════════════════</text>
+<text x="24" y="960" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="978" font-size="13" fill="#c9d1d9" xml:space="preserve">  📍 Watopia</text>
+<text x="24" y="996" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="1014" font-size="13" fill="#c9d1d9" xml:space="preserve">     126.00 ┤</text>
+<text x="24" y="1032" font-size="13" fill="#c9d1d9" xml:space="preserve">     118.47 ┤╭────╮                                     ╭───╮╭╮╭────╮</text>
+<text x="24" y="1050" font-size="13" fill="#c9d1d9" xml:space="preserve">     110.93 ┼╯    ╰╮     ╭──╮                         ╭─╯   ╰╯╰╯    ╰──╮  ╭──</text>
+<text x="24" y="1068" font-size="13" fill="#c9d1d9" xml:space="preserve">     103.40 ┤      │    ╭╯  ╰╮                       ╭╯                ╰──╯</text>
+<text x="24" y="1086" font-size="13" fill="#c9d1d9" xml:space="preserve">      95.87 ┤      │╭──╮│    │╭╮                    ╭╯</text>
+<text x="24" y="1104" font-size="13" fill="#c9d1d9" xml:space="preserve">      88.33 ┤      ╰╯  ╰╯    │││ ╭╮╭╮    ╭╮   ╭╮  ╭─╯</text>
+<text x="24" y="1122" font-size="13" fill="#c9d1d9" xml:space="preserve">      80.80 ┤                ╰╯╰╮│╰╯│    ││   ││  │</text>
+<text x="24" y="1140" font-size="13" fill="#c9d1d9" xml:space="preserve">      73.27 ┤                   ╰╯  │  ╭─╯│   │╰──╯</text>
+<text x="24" y="1158" font-size="13" fill="#c9d1d9" xml:space="preserve">      65.73 ┤                       ╰──╯  ╰───╯</text>
+<text x="24" y="1176" font-size="13" fill="#c9d1d9" xml:space="preserve">      58.20 ┤</text>
+<text x="24" y="1194" font-size="13" fill="#c9d1d9" xml:space="preserve">      50.67 ┤</text>
+<text x="24" y="1212" font-size="13" fill="#c9d1d9" xml:space="preserve">      43.13 ┤</text>
+<text x="24" y="1230" font-size="13" fill="#c9d1d9" xml:space="preserve">      35.60 ┤</text>
+<text x="24" y="1248" font-size="13" fill="#c9d1d9" xml:space="preserve">      28.07 ┤</text>
+<text x="24" y="1266" font-size="13" fill="#c9d1d9" xml:space="preserve">      20.53 ┤</text>
+<text x="24" y="1284" font-size="13" fill="#c9d1d9" xml:space="preserve">      13.00 ┤</text>
+<text x="24" y="1302" font-size="13" fill="#c9d1d9" xml:space="preserve"></text>
+<text x="24" y="1320" font-size="13" fill="#c9d1d9" xml:space="preserve">  Time: 1h 52m 46s | Min: 18 | P1: 64 | Avg: 100.3 | P95: 120 | Max: 121 | 843</text>
+<text x="24" y="1338" font-size="13" fill="#c9d1d9" xml:space="preserve">samples</text>
+</svg>
