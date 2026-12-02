@@ -2,6 +2,12 @@
 
 A TypeScript command-line tool for parsing and analyzing Zwift activity log files. Built with [Bun](https://bun.sh) and [React Ink](https://github.com/vadimdemedes/ink).
 
+> **Looking for TrainerDX?** This project was inspired by
+> [TrainerDX](https://trainerdx.com/) (formerly Zwiftalizer), which shut down
+> permanently on November 30, 2026. Zwift Log Parser carries on that spirit as
+> an open-source, self-hosted alternative — parse your logs locally for FPS
+> analysis, route tracking, device diagnostics, and more.
+
 ## Features
 
 - 📊 **FPS Analysis** — Visualize frame rate performance with ASCII graphs and statistics
@@ -15,26 +21,27 @@ A TypeScript command-line tool for parsing and analyzing Zwift activity log file
 
 ## Installation
 
-### From a GitHub Release
-
-Every release ships an npm package tarball attached to the release page —
-no cloning required. Get the tarball URL from
-<https://github.com/chrisjwalk/zwift-log-parser/releases/latest>, then:
+### From npm
 
 ```bash
-# replace v0.0.1 with the release you want
-npm install -g https://github.com/chrisjwalk/zwift-log-parser/releases/download/v0.0.1/zwift-log-parser-0.0.1.tgz
+npm install -g zwift-log-parser
+# or, with Bun:
+bun install -g zwift-log-parser
+
 zwift-log-parser /path/to/your/Log.txt
 ```
 
 Requires Node.js.
 
-### From npm
+### From a GitHub Release
 
-Once the package is published to the npm registry:
+Every release also ships an npm package tarball attached to the release page —
+no registry needed. Get the tarball URL from
+<https://github.com/chrisjwalk/zwift-log-parser/releases/latest>, then:
 
 ```bash
-npm install -g zwift-log-parser
+# replace v0.0.2 with the release you want
+npm install -g https://github.com/chrisjwalk/zwift-log-parser/releases/download/v0.0.2/zwift-log-parser-0.0.2.tgz
 zwift-log-parser /path/to/your/Log.txt
 ```
 
@@ -99,7 +106,7 @@ zwift-log-parser ~/Documents/Zwift/Logs/Log.txt --no-routes --no-metadata
 ## Sample Output
 
 ```
-🚴 Zwift Log Parser v0.0.1
+🚴 Zwift Log Parser v0.0.2
 
 Session Information
   Log Date/Time:  21:09:07 2026-01-08
@@ -181,16 +188,14 @@ bun run pack             # Create npm tarball in dist/
 
 ### Cutting a Release
 
-1. Bump `version` in `package.json`
-2. Tag and push:
+1. Bump `version` in `package.json` and merge to `main`
+2. Go to **Actions → Release → Run workflow**, leave the branch as `main`, and
+   run it — the workflow reads the version from `package.json`, runs lint +
+   tests, builds, smoke-tests the tarball, publishes to npm, and attaches
+   `zwift-log-parser-<version>.tgz` to a GitHub Release
 
-```bash
-git tag v0.0.1 && git push origin v0.0.1
-```
-
-The release workflow verifies the tag matches `package.json` version, runs
-lint + tests, builds, smoke-tests the tarball, and attaches
-`zwift-log-parser-<version>.tgz` to a GitHub Release.
+Tag pushes still work as an alternative: `git tag v0.0.2 && git push origin v0.0.2`
+(the tag must match the `package.json` version).
 
 ### Development Workflow
 
