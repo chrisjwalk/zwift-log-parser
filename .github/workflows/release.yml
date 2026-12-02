@@ -1,9 +1,11 @@
 name: Release
 
+# Triggered when release-please publishes a GitHub Release (on merging a
+# release PR). release-please owns versioning, changelogs, and tags — this
+# workflow builds the artifacts and ships them.
 on:
-  push:
-    tags: ['v*']
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -16,25 +18,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.12
 
-      - name: Resolve release version
-        id: version
-        # The version always comes from package.json; tag pushes must match it
+      - name: Verify tag matches package version
         run: |
-          PACKAGE_VERSION="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version)")"
-          if [ "${{ github.event_name }}" = "push" ]; then
-            TAG="${GITHUB_REF_NAME#v}"
-            if [ "$TAG" != "$PACKAGE_VERSION" ]; then
-              echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $PACKAGE_VERSION"
-              exit 1
-            fi
+          VERSION="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version)")"
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
+            exit 1
           fi
-          echo "version=$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -73,8 +71,8 @@ jobs:
         # publishes.
         run: npm stage publish
 
-      - name: Create GitHub Release
-        # gh release create makes the v<version> tag if it doesn't exist yet
-        run: gh release create "v${{ steps.version.outputs.version }}" dist/zwift-log-parser-*.tgz dist/bin/* --generate-notes
+      - name: Upload release assets
+        # The Release itself is created by release-please; add the artifacts
+        run: gh release upload "$GITHUB_REF_NAME" dist/zwift-log-parser-*.tgz dist/bin/*
         env:
           GH_TOKEN: ${{ github.token }}
