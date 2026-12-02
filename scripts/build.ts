@@ -1,4 +1,9 @@
 import { build, type BunPlugin } from 'bun';
+import { readFileSync } from 'node:fs';
+
+const pkg = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf-8')
+);
 
 // Ink optionally loads react-devtools-core (only when process.env.DEV === 'true').
 // Since we're bundling for production, shim it out to keep the bundle lean.
@@ -23,6 +28,7 @@ const result = await build({
   format: 'esm',
   naming: 'main.js',
   plugins: [devtoolsShim],
+  define: { __ZLP_VERSION__: JSON.stringify(pkg.version) },
 });
 
 if (!result.success) {

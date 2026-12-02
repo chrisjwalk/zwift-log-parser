@@ -7,14 +7,20 @@ import { render } from 'ink';
 import React from 'react';
 import { App } from './App.js';
 
+// Baked in at build time by scripts/build.ts and scripts/compile.ts —
+// a compiled single-file binary has no package.json to read at runtime
+declare const __ZLP_VERSION__: string | undefined;
+
 const main = async (): Promise<void> => {
-  let appVersion = 'dev';
-  try {
-    const pkgPath = path.resolve(import.meta.dirname, '../../package.json');
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
-    if (pkg?.version) appVersion = pkg.version;
-  } catch {
-    // fall back to 'dev'
+  let appVersion = __ZLP_VERSION__ ?? 'dev';
+  if (appVersion === 'dev') {
+    try {
+      const pkgPath = path.resolve(import.meta.dirname, '../../package.json');
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
+      if (pkg?.version) appVersion = pkg.version;
+    } catch {
+      // fall back to 'dev'
+    }
   }
 
   const program = new Command();
