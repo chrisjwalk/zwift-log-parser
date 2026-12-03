@@ -18,6 +18,7 @@ A TypeScript command-line tool for parsing and analyzing Zwift activity log file
 - 💻 **System Information** — Extract GPU, CPU, RAM, resolution, and graphics settings
 - 🎮 **Session Metadata** — View game version, launcher version, device info, and timestamps
 - 📤 **JSON Export** — Output data as JSON for further processing
+- 📄 **HTML Report** — Generate a standalone, shareable report with stats and FPS charts
 - 🔧 **Flexible Options** — Enable/disable specific analysis sections as needed
 - 📁 **Interactive File Picker** — Browse and select log files if no path is provided
 
@@ -99,6 +100,7 @@ Options:
   --no-routes        Skip route/activity information
   --no-metadata      Skip session and system metadata
   --json             Output results as JSON instead of formatted display
+  --report [path]    Generate a standalone HTML report instead of the terminal UI
   -h, --help         Display help information
 ```
 
@@ -116,6 +118,9 @@ zwift-log-parser ~/Documents/Zwift/Logs/Log.txt --json > output.json
 
 # FPS analysis only
 zwift-log-parser ~/Documents/Zwift/Logs/Log.txt --no-routes --no-metadata
+
+# Generate a standalone HTML report (defaults to <log>-report.html)
+zwift-log-parser ~/Documents/Zwift/Logs/Log.txt --report
 ```
 
 ## Sample Output
