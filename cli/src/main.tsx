@@ -125,6 +125,12 @@ const main = async (): Promise<void> => {
       ),
     }));
 
+    const diagnosis = diagnoseSession({
+      fps: parser.calculateFpsStats(entries.map((e) => e.fps)),
+      metadata,
+      networkStats,
+    });
+
     console.log(
       JSON.stringify(
         {
@@ -138,6 +144,7 @@ const main = async (): Promise<void> => {
                 stats: parser.calculateFpsStats(entries.map((e) => e.fps)),
               }
             : undefined,
+          diagnosis,
         },
         null,
         2,
