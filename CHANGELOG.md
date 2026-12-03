@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.4.0...zwift-log-parser-v0.4.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* bare vX.Y.Z release tags and release-please-action v5 (closes [#54](https://github.com/chrisjwalk/zwift-log-parser/issues/54)) ([#55](https://github.com/chrisjwalk/zwift-log-parser/issues/55)) ([0013b8e](https://github.com/chrisjwalk/zwift-log-parser/commit/0013b8ea9e56d6d406316bd3e014d8112b90d3f2))
+
 ## [0.4.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.3.0...zwift-log-parser-v0.4.0) (2026-12-02)
 
 
