@@ -29,7 +29,8 @@
     "clean": "rimraf dist",
     "pack": "npm pack --pack-destination dist",
     "lint": "eslint core/src cli/src",
-    "test": "bun test"
+    "test": "bun test",
+    "prepare": "husky"
   },
   "keywords": [
     "zwift",
@@ -60,6 +61,8 @@
     "tslib": "^2.9.1"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
     "@types/asciichart": "^1.5.8",
     "@types/node": "^25.9.12",
@@ -67,7 +70,9 @@
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
+    "husky": "^9.1.7",
     "ink-testing-library": "^4.0.0",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
     "rimraf": "^6.1.4",
     "typescript": "~6.0.3",
