@@ -152,6 +152,31 @@ describe('generateReportHtml', () => {
     expect(html).toContain('data-fps="0,64.0 1,100.0 2,120.0"');
   });
 
+  it('renders the diagnostics section with score, grade, and tips', () => {
+    const html = generateReportHtml({
+      ...baseData,
+      diagnosis: {
+        score: 87,
+        grade: 'B',
+        tips: [
+          {
+            severity: 'warning',
+            icon: '🌐',
+            text: '1 UDP timeout — prefer Ethernet over Wi-Fi.',
+          },
+          { severity: 'good', icon: '✅', text: 'Looking great.' },
+        ],
+      },
+    });
+    expect(html).toContain('Diagnostics');
+    expect(html).toContain('>87<');
+    expect(html).toContain('B · Strong');
+    expect(html).toContain('tip warning');
+    expect(html).toContain('tip good');
+    expect(html).toContain('🌐');
+    expect(html).toContain('Performance score');
+  });
+
   it('omits optional sections when the data is absent', () => {
     const html = generateReportHtml(baseData);
     expect(html).not.toContain('Session Information');

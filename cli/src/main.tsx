@@ -1,5 +1,6 @@
 import {
   ZwiftLogParser,
+  diagnoseSession,
   generateReportHtml,
   pickFile,
 } from '@zwift-log-parser/core';
@@ -149,7 +150,7 @@ const main = async (): Promise<void> => {
   if (options.report !== undefined) {
     const parser = new ZwiftLogParser();
     const rawContent = parser.readFile(logfile);
-    const { metadata, routes } = parser.parseFile(logfile);
+    const { metadata, fps: fpsEntries, routes } = parser.parseFile(logfile);
     const worlds = parser.parseWorlds(rawContent, routes);
     const devices = parser.parseDevices(rawContent);
     const networkStats = parser.parseNetworkStats(rawContent);
@@ -182,6 +183,13 @@ const main = async (): Promise<void> => {
             `${path.basename(logfile, path.extname(logfile))}-report.html`,
           );
 
+    const sessionFps = parser.calculateFpsStats(fpsEntries.map((e) => e.fps));
+    const diagnosis = diagnoseSession({
+      fps: sessionFps,
+      metadata,
+      networkStats,
+    });
+
     const html = generateReportHtml({
       logFileName: path.basename(logfile),
       version: appVersion,
@@ -191,6 +199,7 @@ const main = async (): Promise<void> => {
       networkStats,
       worlds: reportWorlds,
       fps,
+      diagnosis,
     });
     fs.writeFileSync(reportPath, html);
     console.log(chalk.green(`\n📄 Report written to ${reportPath}\n`));
