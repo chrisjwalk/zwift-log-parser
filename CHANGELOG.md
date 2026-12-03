@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.2](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.4.1...zwift-log-parser-v0.4.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* add always() to the release job condition (closes [#60](https://github.com/chrisjwalk/zwift-log-parser/issues/60)) ([#61](https://github.com/chrisjwalk/zwift-log-parser/issues/61)) ([5d376ff](https://github.com/chrisjwalk/zwift-log-parser/commit/5d376fffa5b8c54cc50bbda3a1ec1e6d95b4b931))
+* consolidate release-please and release jobs into one workflow (closes [#57](https://github.com/chrisjwalk/zwift-log-parser/issues/57)) ([#58](https://github.com/chrisjwalk/zwift-log-parser/issues/58)) ([d15116a](https://github.com/chrisjwalk/zwift-log-parser/commit/d15116a55df5064feee757d85892b87d07da2d9b))
+
 ## [0.4.1](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.4.0...zwift-log-parser-v0.4.1) (2026-12-02)
 
 

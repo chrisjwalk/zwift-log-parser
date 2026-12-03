@@ -32,6 +32,10 @@ jobs:
       - name: Lint
         run: bun lint
 
+      - name: Lint commit messages (PRs)
+        if: github.event_name == 'pull_request'
+        run: bunx commitlint --from "origin/${{ github.base_ref }}" --to HEAD --verbose
+
       - name: Test
         run: bun test
 

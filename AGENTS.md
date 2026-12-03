@@ -41,3 +41,10 @@ bun run clean        # Remove dist/
 - **Vitest** — test framework
 - **esbuild** (via Bun build API) — production bundler
 
+## Claude Code Skills
+
+Contributors using Claude Code get repo-specific skills from `.claude/skills/`:
+
+- `contributing` — the issue → branch off `origin/main` → PR workflow (internal automation authors PRs as `chrisjwalk-bot`; external contributors use their own accounts), plus the local verification bar
+- `release` — version-bump rules (npm versions are one-shot), the Release workflow, and npm/GitHub Release gotchas
+- `update-packages` — Bun-native dependency update flow and audit fixes via `overrides`
