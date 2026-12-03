@@ -1,24 +1,66 @@
 name: Release
 
-# Triggered when release-please publishes a GitHub Release (on merging a
-# release PR). release-please owns versioning, changelogs, and tags — this
-# workflow builds the artifacts and ships them.
+# One workflow, two jobs:
+#   release-please — computes versions, opens/updates the release PR, and on
+#     merge creates the tag + GitHub Release (GITHUB_TOKEN)
+#   release — builds artifacts and ships them, gated on release_created.
+#
+# They share a workflow because events fired by an action using GITHUB_TOKEN
+# (like release: published) do NOT trigger other workflows — same-workflow
+# job gating is the canonical release-please pattern.
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+  # Recovery/manual re-ship: run with a tag, e.g. zwift-log-parser-v0.4.0
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to re-ship (e.g. zwift-log-parser-v0.4.0)'
+        required: true
 
 permissions:
   contents: write
+  pull-requests: write
   id-token: write # npm trusted publishing (OIDC)
 
 jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
   release:
+    needs: release-please
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
 
     steps:
+      - name: Resolve tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${{ needs.release-please.outputs.tag_name }}"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "::error::No tag resolved"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ steps.tag.outputs.tag }}
           fetch-depth: 0
 
       - uses: oven-sh/setup-bun@v2
@@ -28,9 +70,11 @@ jobs:
       - name: Verify tag matches package version
         run: |
           VERSION="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version)")"
-          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${{ steps.tag.outputs.tag }}"
+          TAG="${TAG#zwift-log-parser-v}" # release-please tag convention
+          TAG="${TAG#v}"                  # legacy bare tags
           if [ "$VERSION" != "$TAG" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
+            echo "::error::Tag ${{ steps.tag.outputs.tag }} does not match package.json version $VERSION"
             exit 1
           fi
 
@@ -73,6 +117,6 @@ jobs:
 
       - name: Upload release assets
         # The Release itself is created by release-please; add the artifacts
-        run: gh release upload "$GITHUB_REF_NAME" dist/zwift-log-parser-*.tgz dist/bin/*
+        run: gh release upload "${{ steps.tag.outputs.tag }}" dist/zwift-log-parser-*.tgz dist/bin/*
         env:
           GH_TOKEN: ${{ github.token }}
