@@ -38,9 +38,14 @@ jobs:
 
   release:
     needs: release-please
+    # always(): job conditions get an implicit success() gate over needs —
+    # release-please is skipped on workflow_dispatch, which would otherwise
+    # skip this job too
     if: |
-      github.event_name == 'workflow_dispatch' ||
-      needs.release-please.outputs.release_created == 'true'
+      always() && (
+        github.event_name == 'workflow_dispatch' ||
+        needs.release-please.outputs.release_created == 'true'
+      )
     runs-on: ubuntu-latest
 
     steps:
