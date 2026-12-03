@@ -1,4 +1,8 @@
-import { ZwiftLogParser, pickFile } from '@zwift-log-parser/core';
+import {
+  ZwiftLogParser,
+  generateReportHtml,
+  pickFile,
+} from '@zwift-log-parser/core';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import * as fs from 'fs';
@@ -27,13 +31,19 @@ const main = async (): Promise<void> => {
 
   program
     .name('zwift-log-parser')
-    .description('Parse and analyze Zwift activity log files with FPS metrics and route information')
+    .description(
+      'Parse and analyze Zwift activity log files with FPS metrics and route information',
+    )
     .version(appVersion)
     .argument('[logfile]', 'path to Zwift log file to parse')
     .option('--no-fps', 'skip FPS analysis and graphs')
     .option('--no-routes', 'skip route/activity information')
     .option('--no-metadata', 'skip session and system metadata')
     .option('--json', 'output results as JSON instead of formatted text')
+    .option(
+      '--report [path]',
+      'generate a standalone HTML report instead of the terminal UI',
+    )
     .showHelpAfterError(true)
     .configureOutput({
       outputError: (str, write) => {
@@ -48,6 +58,7 @@ const main = async (): Promise<void> => {
     routes: boolean;
     metadata: boolean;
     json: boolean;
+    report?: string | boolean;
   }>();
   let logfile = program.args[0];
 
@@ -67,8 +78,14 @@ const main = async (): Promise<void> => {
   }
 
   if (!fs.existsSync(logfile)) {
-    console.error(chalk.red.bold('✗ Error: ') + chalk.red(`File not found: ${logfile}`));
-    console.error(chalk.yellow('\n💡 Tip: Please provide a valid path to a Zwift log file.'));
+    console.error(
+      chalk.red.bold('✗ Error: ') + chalk.red(`File not found: ${logfile}`),
+    );
+    console.error(
+      chalk.yellow(
+        '\n💡 Tip: Please provide a valid path to a Zwift log file.',
+      ),
+    );
     console.error(chalk.dim('Example: zwift-log-parser /path/to/Log.txt\n'));
     process.exit(1);
   }
@@ -82,18 +99,26 @@ const main = async (): Promise<void> => {
     const devices = parser.parseDevices(rawContent);
     const networkStats = parser.parseNetworkStats(rawContent);
 
-    const processedRoutes = routes.map(({ distanceCm: _dc, elevationCm: _ec, ...rest }) => ({
-      ...rest,
-      durationSeconds: parser.calculateDurationSeconds(rest.startTime, rest.endTime),
-      duration: parser.calculateDuration(rest.startTime, rest.endTime),
-    }));
+    const processedRoutes = routes.map(
+      ({ distanceCm: _dc, elevationCm: _ec, ...rest }) => ({
+        ...rest,
+        durationSeconds: parser.calculateDurationSeconds(
+          rest.startTime,
+          rest.endTime,
+        ),
+        duration: parser.calculateDuration(rest.startTime, rest.endTime),
+      }),
+    );
 
     const processedWorlds = worlds.map((world) => ({
       name: world.name,
       activities: world.activities.map(
         ({ distanceCm: _dc, elevationCm: _ec, ...rest }) => ({
           ...rest,
-          durationSeconds: parser.calculateDurationSeconds(rest.startTime, rest.endTime),
+          durationSeconds: parser.calculateDurationSeconds(
+            rest.startTime,
+            rest.endTime,
+          ),
           duration: parser.calculateDuration(rest.startTime, rest.endTime),
         }),
       ),
@@ -120,10 +145,66 @@ const main = async (): Promise<void> => {
     return;
   }
 
+  // HTML report — no Ink needed
+  if (options.report !== undefined) {
+    const parser = new ZwiftLogParser();
+    const rawContent = parser.readFile(logfile);
+    const { metadata, routes } = parser.parseFile(logfile);
+    const worlds = parser.parseWorlds(rawContent, routes);
+    const devices = parser.parseDevices(rawContent);
+    const networkStats = parser.parseNetworkStats(rawContent);
+    const fpsByWorld = parser.parseFpsPerWorld(rawContent);
+
+    const reportWorlds = worlds.map((world) => ({
+      name: world.name,
+      activities: world.activities.map(
+        ({ distanceCm: _dc, elevationCm: _ec, ...rest }) => ({
+          ...rest,
+          duration: parser.calculateDuration(rest.startTime, rest.endTime),
+        }),
+      ),
+    }));
+
+    const fps = [...fpsByWorld.entries()].map(([world, data]) => ({
+      world,
+      stats: parser.calculateFpsStats(data.fps),
+      samples: data.fps,
+      startTime: data.startTime,
+      endTime: data.endTime,
+      duration: parser.calculateDuration(data.startTime, data.endTime),
+    }));
+
+    const reportPath =
+      typeof options.report === 'string'
+        ? options.report
+        : path.join(
+            path.dirname(logfile),
+            `${path.basename(logfile, path.extname(logfile))}-report.html`,
+          );
+
+    const html = generateReportHtml({
+      logFileName: path.basename(logfile),
+      version: appVersion,
+      generatedAt: new Date().toISOString(),
+      metadata,
+      devices,
+      networkStats,
+      worlds: reportWorlds,
+      fps,
+    });
+    fs.writeFileSync(reportPath, html);
+    console.log(chalk.green(`\n📄 Report written to ${reportPath}\n`));
+    return;
+  }
+
   const { waitUntilExit } = render(
     React.createElement(App, {
       logfile,
-      options: { fps: options.fps, routes: options.routes, metadata: options.metadata },
+      options: {
+        fps: options.fps,
+        routes: options.routes,
+        metadata: options.metadata,
+      },
       version: appVersion,
     }),
   );
@@ -132,6 +213,9 @@ const main = async (): Promise<void> => {
 };
 
 main().catch((err) => {
-  console.error(chalk.red.bold('Error: ') + chalk.red(err instanceof Error ? err.message : String(err)));
+  console.error(
+    chalk.red.bold('Error: ') +
+      chalk.red(err instanceof Error ? err.message : String(err)),
+  );
   process.exit(1);
 });
