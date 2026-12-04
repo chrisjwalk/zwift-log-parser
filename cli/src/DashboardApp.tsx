@@ -98,7 +98,12 @@ export function DashboardApp({
   const [status, setStatus] = useState<string | null>(null);
 
   useInput((input, key) => {
-    if (key.escape || input === 'q') {
+    // key.meta guard: Alt+q arrives as ESC+q — without it, alt-combos would
+    // fire actions. Escape alone is deliberately NOT quit: real terminals
+    // can inject stray ESC bytes during the raw-mode handshake, which must
+    // not kill the dashboard.
+    if (key.meta) return;
+    if (input === 'q') {
       onExit('quit');
       return;
     }

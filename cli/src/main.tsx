@@ -231,7 +231,11 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  // Interactive: one-screen dashboard; p hands control back to the picker
+  // Interactive: one-screen dashboard; p hands control back to the picker.
+  // The keep-alive handle guarantees the process outlives the first paint
+  // even if Ink's stdin listener never attaches (an unresolved promise does
+  // not keep the Node event loop alive).
+  const keepAlive = setInterval(() => {}, 1 << 30);
   let currentLogfile = logfile;
   for (;;) {
     const outcome = await new Promise<TuiExitReason>((resolve) => {
@@ -265,7 +269,10 @@ const main = async (): Promise<void> => {
       );
     });
 
-    if (outcome === 'quit') return;
+    if (outcome === 'quit') {
+      clearInterval(keepAlive);
+      return;
+    }
 
     const next = await pickFile({
       ...PICKER_OPTIONS,
@@ -273,6 +280,7 @@ const main = async (): Promise<void> => {
       recentLogs: loadRecentLogs(),
     });
     if (!next) {
+      clearInterval(keepAlive);
       console.log(chalk.yellow('\nOperation cancelled.'));
       return;
     }

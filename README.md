@@ -113,12 +113,12 @@ terminal — hero tiles (performance score, avg/P1/P95 FPS), the whole-session
 FPS chart, and compact session/network/device/world sections, side by side
 on wide terminals. Keys are actions only:
 
-| Key         | Action                                 |
-| ----------- | -------------------------------------- |
-| `r`         | Export the HTML report next to the log |
-| `j`         | Write the JSON output to `<log>.json`  |
-| `p`         | Pick a different log file and re-parse |
-| `q` / `Esc` | Quit                                   |
+| Key | Action                                 |
+| --- | -------------------------------------- |
+| `r` | Export the HTML report next to the log |
+| `j` | Write the JSON output to `<log>.json`  |
+| `p` | Pick a different log file and re-parse |
+| `q` | Quit                                   |
 
 Static mode (the full vertical detail view, render once and exit) is used
 automatically when output is piped or in CI, and can be forced with

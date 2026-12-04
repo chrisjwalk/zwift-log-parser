@@ -181,11 +181,22 @@ describe('DashboardApp', () => {
     expect(onExit).toHaveBeenCalledWith('quit');
   });
 
-  it('quits on escape', async () => {
+  it('does not quit on a stray escape byte', async () => {
+    // real terminals can inject ESC during the raw-mode handshake
     const { stdin } = renderApp();
     stdin.write('\x1b');
     await tick();
+    expect(onExit).not.toHaveBeenCalled();
+    stdin.write('q');
+    await tick();
     expect(onExit).toHaveBeenCalledWith('quit');
+  });
+
+  it('does not fire actions for alt-combos (ESC-prefixed keys)', async () => {
+    const { stdin } = renderApp();
+    stdin.write('\x1bq'); // Alt+q
+    await tick();
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   it('requests a re-pick on p', async () => {
