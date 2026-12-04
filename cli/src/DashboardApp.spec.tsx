@@ -163,6 +163,8 @@ describe('DashboardApp', () => {
     expect(frame).toContain('1. London');
     expect(frame).toContain('2. Video');
     expect(frame).toContain('w drills');
+    // the nav strip sits above the hero tiles
+    expect(frame.indexOf('1. London')).toBeLessThan(frame.indexOf('Avg FPS'));
   });
 
   it('shows route-based worlds text when FPS is off', () => {
@@ -205,13 +207,15 @@ describe('DashboardApp', () => {
       await tick();
       expect(lastFrame()).toContain('📍 London');
       expect(lastFrame()).toContain('w next · esc back');
-      // the hero tiles follow the drill-down
+      // the hero tiles follow the drill-down, score and grade included
       expect(lastFrame()).toContain('London Avg FPS');
       expect(lastFrame()).toContain('London P1 FPS');
+      expect(lastFrame()).toContain('London · B · Strong');
       stdin.write('w');
       await tick();
       expect(lastFrame()).toContain('📍 Video');
       expect(lastFrame()).toContain('Video Avg FPS');
+      expect(lastFrame()).toContain('Video · B · Strong');
       stdin.write('w');
       await tick();
       expect(lastFrame()).toContain('FPS — whole session');

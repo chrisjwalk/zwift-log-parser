@@ -3,6 +3,7 @@ import { Box, Text, useInput, useStdout } from 'ink';
 import * as asciichart from 'asciichart';
 import {
   ZwiftLogParser,
+  diagnoseSession,
   loadRecentLogs,
   saveRecentLog,
 } from '@zwift-log-parser/core';
@@ -206,12 +207,42 @@ export function DashboardApp({
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
   const worlds = options.fps ? [...analysis.worldFpsMap.entries()] : [];
+
+  // Placeholder mode never asks the parser for stats — no log, no chart.
+  const sessionFps = analysis.content
+    ? analysis.parser.calculateFpsStats(entries.map((entry) => entry.fps))
+    : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
+  const hasFps = options.fps && sessionFps.count > 0;
+
+  const activeWorld =
+    worldIndex >= 0 && worldIndex < worlds.length ? worlds[worldIndex] : null;
+  const chartStats = activeWorld
+    ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
+    : sessionFps;
+  const chartData = activeWorld
+    ? activeWorld[1].fps
+    : entries.map((e) => e.fps);
+  const tileStats = activeWorld ? chartStats : sessionFps;
+  const tileLabel = (label: string): string =>
+    activeWorld ? `${activeWorld[0]} ${label}` : label;
+  // A drilled-down world gets its own score: world FPS/stutter plus the
+  // session's network, through the same diagnostic model.
+  const worldDiagnosis =
+    activeWorld && analysis.content
+      ? diagnoseSession({
+          fps: chartStats,
+          metadata: analysis.content.metadata,
+          networkStats: analysis.networkStats,
+        })
+      : undefined;
+  const activeDiagnosis = worldDiagnosis ?? analysis.diagnosis;
+
   const layout = dashboardLayout(
     terminalSize ?? {
       width: stdout?.columns ?? 80,
       height: termHeight,
     },
-    analysis.diagnosis?.tips.length ?? 0,
+    activeDiagnosis?.tips.length ?? 0,
   );
 
   // Full detail view — the static panels, scrolled to fit
@@ -255,23 +286,6 @@ export function DashboardApp({
     );
   }
 
-  // Placeholder mode never asks the parser for stats — no log, no chart.
-  const sessionFps = analysis.content
-    ? analysis.parser.calculateFpsStats(entries.map((entry) => entry.fps))
-    : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
-  const hasFps = options.fps && sessionFps.count > 0;
-
-  const activeWorld =
-    worldIndex >= 0 && worldIndex < worlds.length ? worlds[worldIndex] : null;
-  const chartData = activeWorld
-    ? activeWorld[1].fps
-    : entries.map((e) => e.fps);
-  const chartStats = activeWorld
-    ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
-    : sessionFps;
-  const tileStats = activeWorld ? chartStats : sessionFps;
-  const tileLabel = (label: string): string =>
-    activeWorld ? `${activeWorld[0]} ${label}` : label;
   const chartTitle = activeWorld
     ? `📍 ${activeWorld[0]}`
     : 'FPS — whole session';
@@ -417,15 +431,38 @@ export function DashboardApp({
           />
         </Box>
       )}
+      {worlds.length > 0 && (
+        <Box marginTop={1}>
+          <Text bold dimColor>
+            Worlds
+          </Text>
+          {worlds.map(([worldName], i) => (
+            <Text key={worldName}>
+              {'  '}
+              <Text
+                color={i === worldIndex ? 'magenta' : undefined}
+                bold={i === worldIndex}
+              >
+                {i + 1}. {worldName}
+              </Text>
+            </Text>
+          ))}
+        </Box>
+      )}
+
       <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
         <HeroTile
-          value={analysis.diagnosis ? String(analysis.diagnosis.score) : '—'}
+          value={activeDiagnosis ? String(activeDiagnosis.score) : '—'}
           label={
-            analysis.diagnosis
-              ? `${analysis.diagnosis.grade} · ${GRADE_LABELS[analysis.diagnosis.grade]}`
+            activeDiagnosis
+              ? `${activeWorld ? `${activeWorld[0]} · ` : ''}${activeDiagnosis.grade} · ${GRADE_LABELS[activeDiagnosis.grade]}`
               : 'no score'
           }
-          color={scoreColor(analysis)}
+          color={
+            activeDiagnosis
+              ? TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]
+              : 'gray'
+          }
         />
         <HeroTile
           value={hasFps ? tileStats.avg.toFixed(1) : '—'}
@@ -444,25 +481,6 @@ export function DashboardApp({
         />
       </Box>
 
-      {worlds.length > 0 && (
-        <Box marginBottom={1}>
-          <Text bold dimColor>
-            Worlds
-          </Text>
-          {worlds.map(([worldName], i) => (
-            <Text key={worldName}>
-              {'  '}
-              <Text
-                color={i === worldIndex ? 'magenta' : undefined}
-                bold={i === worldIndex}
-              >
-                {i + 1}. {worldName}
-              </Text>
-            </Text>
-          ))}
-        </Box>
-      )}
-
       {layout.twoColumns ? (
         <Box flexDirection="row">
           {chartSection}
@@ -475,8 +493,8 @@ export function DashboardApp({
         </>
       )}
 
-      {analysis.diagnosis &&
-        analysis.diagnosis.tips.map((tip) => (
+      {activeDiagnosis &&
+        activeDiagnosis.tips.map((tip) => (
           <Text key={tip.text}>
             {tip.icon} <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
           </Text>
@@ -492,10 +510,4 @@ export function DashboardApp({
       )}
     </Box>
   );
-}
-
-function scoreColor(analysis: ReturnType<typeof useLogAnalysis>): string {
-  return analysis.diagnosis
-    ? TIP_COLORS[GRADE_SEVERITY[analysis.diagnosis.grade]]
-    : 'gray';
 }
