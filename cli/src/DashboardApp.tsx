@@ -369,23 +369,6 @@ export function DashboardApp({
         title="Devices"
         lines={[analysis.devices.map((device) => device.name).join(', ')]}
       />
-      {worlds.length > 0 && (
-        <Box flexDirection="column" marginBottom={1}>
-          <Text bold dimColor>
-            Worlds
-          </Text>
-          {worlds.map(([worldName], i) => (
-            <Text
-              key={worldName}
-              color={i === worldIndex ? 'magenta' : undefined}
-              bold={i === worldIndex}
-            >
-              {'  '}
-              {i + 1}. {worldName}
-            </Text>
-          ))}
-        </Box>
-      )}
       {worlds.length === 0 && options.routes && analysis.worlds.length > 0 && (
         <InfoSection
           title="Worlds"
@@ -460,6 +443,25 @@ export function DashboardApp({
           color="cyan"
         />
       </Box>
+
+      {worlds.length > 0 && (
+        <Box marginBottom={1}>
+          <Text bold dimColor>
+            Worlds
+          </Text>
+          {worlds.map(([worldName], i) => (
+            <Text key={worldName}>
+              {'  '}
+              <Text
+                color={i === worldIndex ? 'magenta' : undefined}
+                bold={i === worldIndex}
+              >
+                {i + 1}. {worldName}
+              </Text>
+            </Text>
+          ))}
+        </Box>
+      )}
 
       {layout.twoColumns ? (
         <Box flexDirection="row">

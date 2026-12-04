@@ -13,7 +13,7 @@ describe('dashboardLayout', () => {
     expect(layout.twoColumns).toBe(true);
     expect(layout.chartWidth).toBe(40); // floor(120/2) - 20
     expect(layout.infoColumnWidth).toBe(58); // 120 - 60 - 2
-    expect(layout.chartHeight).toBe(22); // 40 - 14 - 4
+    expect(layout.chartHeight).toBe(21); // 40 - 15 - 4
   });
 
   it('stacks on narrow terminals', () => {
@@ -21,7 +21,7 @@ describe('dashboardLayout', () => {
     expect(layout.twoColumns).toBe(false);
     expect(layout.chartWidth).toBe(60); // 80 - 20
     expect(layout.infoColumnWidth).toBe(80);
-    expect(layout.chartHeight).toBe(10); // 40 - 26 - 4
+    expect(layout.chartHeight).toBe(9); // 40 - 27 - 4
   });
 
   it(`switches columns at ${MIN_TWO_COLUMN_WIDTH} columns`, () => {
@@ -35,9 +35,9 @@ describe('dashboardLayout', () => {
   });
 
   it('shrinks the chart to make room for diagnostic tips', () => {
-    expect(dashboardLayout({ width: 120, height: 30 }, 0).chartHeight).toBe(12);
-    expect(dashboardLayout({ width: 120, height: 30 }, 3).chartHeight).toBe(9);
-    expect(dashboardLayout({ width: 120, height: 30 }, 6).chartHeight).toBe(6);
+    expect(dashboardLayout({ width: 120, height: 30 }, 0).chartHeight).toBe(11);
+    expect(dashboardLayout({ width: 120, height: 30 }, 3).chartHeight).toBe(8);
+    expect(dashboardLayout({ width: 120, height: 30 }, 6).chartHeight).toBe(5);
   });
 
   it(`never goes below ${MIN_CHART_HEIGHT} rows on tiny terminals`, () => {
