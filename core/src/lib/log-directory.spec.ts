@@ -237,6 +237,12 @@ describe('buildPickerChoices', () => {
     expect(choices.some((c) => c.manual)).toBe(false);
   });
 
+  it('never lists the same path twice when the query equals the parent', () => {
+    const parent = join(dir, '..');
+    const choices = buildPickerChoices(dir, ['.log', '.txt'], [], parent);
+    expect(choices.filter((c) => c.path === parent)).toHaveLength(1);
+  });
+
   it('lists only the parent entry for an empty directory and no recents', () => {
     const empty = mkdtempSync(join(tmpdir(), 'zlp-empty-'));
     const choices = buildPickerChoices(empty, ['.log', '.txt'], [], '');

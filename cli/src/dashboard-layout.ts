@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------------------
 // One-screen dashboard sizing: the layout always fits the terminal, so the
 // app never needs scrolling or focus. Wide terminals get two columns
-// (chart | info), narrow ones stack. The left column holds the whole-session
-// chart plus one compact chart per world — both heights are budgeted
-// against the terminal height, tips included.
+// (chart | info), narrow ones stack. The chart column shows one chart at a
+// time — the whole session, or one world when drilled down (w key) — and
+// its height is budgeted against the terminal, tips included.
 // ---------------------------------------------------------------------------
 
 export interface TerminalSize {
@@ -13,30 +13,22 @@ export interface TerminalSize {
 
 export interface DashboardLayout {
   twoColumns: boolean;
-  /** Rows of the whole-session chart. */
-  overallChartHeight: number;
-  /** Rows of each per-world chart (0 when there are no worlds). */
-  worldChartHeight: number;
+  /** Rows of the active chart (whole-session or drilled-down world). */
+  chartHeight: number;
   chartWidth: number;
   infoColumnWidth: number;
 }
 
 export const MIN_TWO_COLUMN_WIDTH = 100;
-export const MIN_OVERALL_CHART_HEIGHT = 4;
-export const MAX_OVERALL_CHART_HEIGHT = 24;
-export const MIN_WORLD_CHART_HEIGHT = 3;
-export const MAX_WORLD_CHART_HEIGHT = 10;
+export const MIN_CHART_HEIGHT = 4;
+export const MAX_CHART_HEIGHT = 24;
 const MIN_CHART_WIDTH = 20;
 /** Fixed rows around the chart column: banner + file line + hero tiles +
  *  footer + margins. Tips are added by the caller (one row each). */
 const TWO_COLUMN_OVERHEAD = 14;
 const STACKED_OVERHEAD = 26;
-/** Chrome rows inside the left column: overall box title/time/borders (4),
- *  per-world heading (2), each world block title/stats/margin (3). */
-const OVERALL_CHROME = 4;
-const WORLDS_HEADING = 2;
-const WORLD_BLOCK_CHROME = 3;
-const DESIRED_OVERALL = 10;
+/** Chart box chrome: title, stats/time line, borders. */
+const CHART_CHROME = 4;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -45,35 +37,16 @@ function clamp(value: number, min: number, max: number): number {
 export function dashboardLayout(
   size: TerminalSize,
   tipCount = 0,
-  worldCount = 0,
 ): DashboardLayout {
   const twoColumns = size.width >= MIN_TWO_COLUMN_WIDTH;
   const available =
     size.height -
     (twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD) -
     tipCount;
-
-  // Per-world charts get what's left after reserving a decent overall chart
-  const worldChartHeight =
-    worldCount > 0
-      ? clamp(
-          Math.floor(
-            (available - WORLDS_HEADING - DESIRED_OVERALL - OVERALL_CHROME) /
-              worldCount,
-          ) - WORLD_BLOCK_CHROME,
-          MIN_WORLD_CHART_HEIGHT,
-          MAX_WORLD_CHART_HEIGHT,
-        )
-      : 0;
-
-  const worldsSection =
-    worldCount > 0
-      ? WORLDS_HEADING + worldCount * (worldChartHeight + WORLD_BLOCK_CHROME)
-      : 0;
-  const overallChartHeight = clamp(
-    available - worldsSection - OVERALL_CHROME,
-    MIN_OVERALL_CHART_HEIGHT,
-    MAX_OVERALL_CHART_HEIGHT,
+  const chartHeight = clamp(
+    available - CHART_CHROME,
+    MIN_CHART_HEIGHT,
+    MAX_CHART_HEIGHT,
   );
 
   const leftWidth = Math.floor(size.width / 2);
@@ -85,9 +58,38 @@ export function dashboardLayout(
 
   return {
     twoColumns,
-    overallChartHeight,
-    worldChartHeight,
+    chartHeight,
     chartWidth,
     infoColumnWidth: twoColumns ? size.width - leftWidth - 2 : size.width,
   };
+}
+
+/**
+ * Rough row count of the full detail view (the static panels) for scroll
+ * clamping. Estimates run long on purpose — scrolling into a little empty
+ * space beats a clipped bottom.
+ */
+export function estimateDetailRows(
+  options: { metadata: boolean; routes: boolean; fps: boolean },
+  counts: {
+    tips: number;
+    devices: number;
+    worlds: number;
+    activities: number;
+    fpsEntries: number;
+  },
+): number {
+  let rows = 0;
+  if (options.metadata) rows += 20; // session + system + network sections
+  rows += counts.tips + 1; // diagnostics section
+  if (counts.devices > 0) rows += counts.devices + 2;
+  if (options.routes && counts.worlds > 0) {
+    rows += counts.worlds + counts.activities + 2;
+  }
+  if (options.fps && counts.fpsEntries > 0) {
+    rows += 4; // FPS section chrome
+    if (counts.worlds > 1) rows += 23; // overall chart block
+    rows += counts.worlds * 19; // per-world chart blocks
+  }
+  return Math.ceil(rows * 1.2) + 5;
 }

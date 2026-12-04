@@ -43,6 +43,30 @@ export type LogAnalysis =
       content: null;
     });
 
+// With a real logfile the content is always present when there is no error —
+// the no-log variant only exists for the dashboard's placeholder mode.
+export type LoadedOrErrorAnalysis =
+  | (LogAnalysisBase & {
+      error: null;
+      content: ParseResult;
+      sessionDuration?: string;
+      diagnosis?: Diagnosis;
+    })
+  | (LogAnalysisBase & {
+      error: string;
+      content: null;
+    });
+
+export function useLogAnalysis(
+  logfile: string,
+  options: AppOptions,
+  parserFactory?: () => ZwiftLogParser,
+): LoadedOrErrorAnalysis;
+export function useLogAnalysis(
+  logfile: string | undefined,
+  options: AppOptions,
+  parserFactory?: () => ZwiftLogParser,
+): LogAnalysis;
 export function useLogAnalysis(
   logfile: string | undefined,
   options: AppOptions,

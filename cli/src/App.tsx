@@ -2,11 +2,7 @@ import React, { useEffect } from 'react';
 import { Box, Text, useApp } from 'ink';
 import { ZwiftLogParser } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
-import { MetadataPanel } from './components/MetadataPanel.js';
-import { DevicesPanel } from './components/DevicesPanel.js';
-import { WorldsPanel } from './components/WorldsPanel.js';
-import { DiagnosticsPanel } from './components/DiagnosticsPanel.js';
-import { FpsPanel } from './components/FpsPanel.js';
+import { DetailPanels } from './components/DetailPanels.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 
 export interface AppOptions {
@@ -24,7 +20,7 @@ interface AppProps {
 
 /**
  * Static renderer: one render, then exit. Byte-stable for scripts and CI —
- * the interactive experience lives in InteractiveApp.
+ * the interactive experience lives in DashboardApp.
  */
 export function App({
   logfile,
@@ -50,42 +46,10 @@ export function App({
     );
   }
 
-  // unreachable here — the static renderer always receives a logfile
-  if (!analysis.content) return null;
-  const { metadata, fps: entries, routes } = analysis.content;
-
   return (
     <Box flexDirection="column" paddingBottom={1}>
       <Banner version={version} />
-      {options.metadata && (
-        <MetadataPanel
-          metadata={metadata}
-          duration={analysis.sessionDuration}
-          networkStats={analysis.networkStats}
-        />
-      )}
-      {analysis.diagnosis && (
-        <DiagnosticsPanel diagnosis={analysis.diagnosis} />
-      )}
-      {analysis.devices.length > 0 && (
-        <DevicesPanel devices={analysis.devices} />
-      )}
-      {options.routes && analysis.worlds.length > 0 && (
-        <WorldsPanel worlds={analysis.worlds} />
-      )}
-      {options.fps && (
-        <FpsPanel
-          entries={entries}
-          worlds={analysis.worlds}
-          worldFpsMap={analysis.worldFpsMap}
-          parser={analysis.parser}
-        />
-      )}
-      {options.routes &&
-        routes.length === 0 &&
-        analysis.worlds.length === 0 && (
-          <Text color="yellow">No route/world data found in log file.</Text>
-        )}
+      <DetailPanels options={options} analysis={analysis} />
     </Box>
   );
 }

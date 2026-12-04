@@ -7,13 +7,18 @@ import {
   saveRecentLog,
 } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
+import { DetailPanels } from './components/DetailPanels.js';
 import {
   GRADE_LABELS,
   GRADE_SEVERITY,
   TIP_COLORS,
 } from './components/DiagnosticsPanel.js';
 import { LogPicker } from './components/LogPicker.js';
-import { dashboardLayout, type TerminalSize } from './dashboard-layout.js';
+import {
+  dashboardLayout,
+  estimateDetailRows,
+  type TerminalSize,
+} from './dashboard-layout.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
@@ -21,7 +26,8 @@ import type { AppOptions } from './App.js';
 // One-screen dashboard — everything visible at once, sized to the terminal.
 // Runs with no log loaded (placeholder tiles + built-in picker), so the app
 // never hands the terminal back and forth to a separate prompt library.
-// Keys are actions only: q quit · p open · r report · j JSON.
+// Views: dashboard (default), world drill-down (w / 1-9, esc back), and the
+// full detail panels (d, ↑↓ scroll, esc back). Keys are actions only.
 // ---------------------------------------------------------------------------
 
 interface DashboardAppProps {
@@ -89,7 +95,9 @@ function InfoSection({ title, lines }: InfoSectionProps) {
   );
 }
 
-const HELP_LINE = 'q quit · r report · j JSON · p open';
+const HELP_LINE = 'q quit · w world · d details · p open · r report · j JSON';
+const DETAIL_HELP_LINE =
+  '↑↓ scroll · esc dashboard · r report · j JSON · p open · q quit';
 
 export function DashboardApp({
   logfile,
@@ -105,6 +113,9 @@ export function DashboardApp({
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
   const [pickerOpen, setPickerOpen] = useState(logfile === null);
+  const [view, setView] = useState<'dashboard' | 'detail'>('dashboard');
+  const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
+  const [detailScroll, setDetailScroll] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
 
   const analysis = useLogAnalysis(file ?? undefined, options, parserFactory);
@@ -119,6 +130,47 @@ export function DashboardApp({
       if (key.meta) return;
       if (input === 'q') {
         onExit();
+        return;
+      }
+      if (input === 'd') {
+        if (!file) {
+          setStatus('Open a log file first (p)');
+          return;
+        }
+        setView((v) => (v === 'dashboard' ? 'detail' : 'dashboard'));
+        setDetailScroll(0);
+        return;
+      }
+      if (view === 'detail') {
+        if (key.upArrow) {
+          setDetailScroll((s) => Math.max(0, s - 3));
+          return;
+        }
+        if (key.downArrow) {
+          setDetailScroll((s) => s + 3);
+          return;
+        }
+        if (key.escape) {
+          setView('dashboard');
+          return;
+        }
+      }
+      if (input === 'w') {
+        // cycle: whole session → world 1 → world 2 → … → whole session
+        setWorldIndex((i) => {
+          if (worlds.length === 0) return i;
+          const next = i + 1;
+          return next >= worlds.length ? -1 : next;
+        });
+        return;
+      }
+      if (/^[1-9]$/.test(input)) {
+        const index = Number(input) - 1;
+        if (index < worlds.length) setWorldIndex(index);
+        return;
+      }
+      if (key.escape && worldIndex >= 0) {
+        setWorldIndex(-1);
         return;
       }
       if (input === 'p') {
@@ -149,6 +201,7 @@ export function DashboardApp({
     );
   }
 
+  const termHeight = terminalSize?.height ?? stdout?.rows ?? 24;
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
@@ -156,11 +209,51 @@ export function DashboardApp({
   const layout = dashboardLayout(
     terminalSize ?? {
       width: stdout?.columns ?? 80,
-      height: stdout?.rows ?? 24,
+      height: termHeight,
     },
     analysis.diagnosis?.tips.length ?? 0,
-    worlds.length,
   );
+
+  // Full detail view — the static panels, scrolled to fit
+  if (view === 'detail' && analysis.content) {
+    const detailHeight = Math.max(4, termHeight - 4);
+    const estimate = estimateDetailRows(options, {
+      tips: analysis.diagnosis?.tips.length ?? 0,
+      devices: analysis.devices.length,
+      worlds: analysis.worlds.length,
+      activities: analysis.worlds.reduce(
+        (sum, world) => sum + world.activities.length,
+        0,
+      ),
+      fpsEntries: entries.length,
+    });
+    const maxScroll = Math.max(0, estimate - detailHeight);
+    const scroll = Math.min(detailScroll, maxScroll);
+    return (
+      <Box flexDirection="column" paddingX={1} paddingBottom={1}>
+        <Banner version={version} />
+        {file && <Text dimColor>{file}</Text>}
+        <Box
+          height={detailHeight}
+          overflowY="hidden"
+          overflowX="hidden"
+          flexDirection="column"
+        >
+          <Box marginTop={-scroll} flexDirection="column">
+            <DetailPanels options={options} analysis={analysis} />
+          </Box>
+        </Box>
+        <Box marginTop={1}>
+          <Text dimColor>{DETAIL_HELP_LINE}</Text>
+        </Box>
+        {status && (
+          <Box marginTop={1}>
+            <Text color="green">✓ {status}</Text>
+          </Box>
+        )}
+      </Box>
+    );
+  }
 
   // Placeholder mode never asks the parser for stats — no log, no chart.
   const sessionFps = analysis.content
@@ -168,55 +261,28 @@ export function DashboardApp({
     : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
   const hasFps = options.fps && sessionFps.count > 0;
 
-  const scoreColor = analysis.diagnosis
-    ? TIP_COLORS[GRADE_SEVERITY[analysis.diagnosis.grade]]
-    : 'gray';
+  const activeWorld =
+    worldIndex >= 0 && worldIndex < worlds.length ? worlds[worldIndex] : null;
+  const chartData = activeWorld
+    ? activeWorld[1].fps
+    : entries.map((e) => e.fps);
+  const chartStats = activeWorld
+    ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
+    : sessionFps;
+  const chartTitle = activeWorld
+    ? `📍 ${activeWorld[0]}`
+    : 'FPS — whole session';
 
   const chart = hasFps
     ? asciichart.plot(
-        [
-          analysis.parser.downsampleData(
-            entries.map((entry) => entry.fps),
-            layout.chartWidth,
-          ),
-        ],
+        [analysis.parser.downsampleData(chartData, layout.chartWidth)],
         {
-          height: layout.overallChartHeight,
-          min: Math.floor(sessionFps.min) - 5,
-          max: Math.ceil(sessionFps.max) + 5,
+          height: layout.chartHeight,
+          min: Math.floor(chartStats.min) - 5,
+          max: Math.ceil(chartStats.max) + 5,
         },
       )
     : '';
-
-  const worldBlocks = worlds.map(([worldName, data]) => {
-    const stats = analysis.parser.calculateFpsStats(data.fps);
-    const worldChart = asciichart.plot(
-      [analysis.parser.downsampleData(data.fps, layout.chartWidth)],
-      {
-        height: layout.worldChartHeight,
-        min: Math.floor(stats.min) - 5,
-        max: Math.ceil(stats.max) + 5,
-      },
-    );
-    const duration = analysis.parser.calculateDuration(
-      data.startTime,
-      data.endTime,
-    );
-    return (
-      <Box key={worldName} flexDirection="column" marginTop={1}>
-        <Text color="blue" bold>
-          {'  📍 '}
-          {worldName}
-        </Text>
-        <Text color="blue">{worldChart}</Text>
-        <Text dimColor>
-          {duration} · Min {Math.round(stats.min)} · P1 {Math.round(stats.p1)} ·
-          Avg {stats.avg.toFixed(1)} · P95 {Math.round(stats.p95)} · Max{' '}
-          {Math.round(stats.max)} · {stats.count} samples
-        </Text>
-      </Box>
-    );
-  });
 
   const chartSection = (
     <Box
@@ -228,23 +294,30 @@ export function DashboardApp({
       marginRight={layout.twoColumns ? 1 : 0}
       marginBottom={1}
     >
-      <Text bold color="blue">
-        FPS — whole session
+      <Text bold color={activeWorld ? 'magenta' : 'blue'}>
+        {chartTitle}
       </Text>
       {hasFps ? (
         <>
-          <Text color="cyan">{chart}</Text>
-          <Text dimColor>
-            {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
-            {sessionFps.count} samples
-          </Text>
-          {worldBlocks.length > 0 && (
-            <>
-              <Text bold color="magenta">
-                Per-world FPS
-              </Text>
-              {worldBlocks}
-            </>
+          <Text color={activeWorld ? 'magenta' : 'cyan'}>{chart}</Text>
+          {activeWorld ? (
+            <Text dimColor>
+              {analysis.parser.calculateDuration(
+                activeWorld[1].startTime,
+                activeWorld[1].endTime,
+              )}{' '}
+              · Min {Math.round(chartStats.min)} · P1{' '}
+              {Math.round(chartStats.p1)} · Avg {chartStats.avg.toFixed(1)} ·
+              P95 {Math.round(chartStats.p95)} · Max{' '}
+              {Math.round(chartStats.max)} · {chartStats.count} samples · w next
+              · esc back
+            </Text>
+          ) : (
+            <Text dimColor>
+              {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
+              {sessionFps.count} samples
+              {worlds.length > 1 ? ' · w drills into worlds' : ''}
+            </Text>
           )}
         </>
       ) : (
@@ -293,7 +366,24 @@ export function DashboardApp({
         title="Devices"
         lines={[analysis.devices.map((device) => device.name).join(', ')]}
       />
-      {options.routes && !options.fps && (
+      {worlds.length > 0 && (
+        <Box flexDirection="column" marginBottom={1}>
+          <Text bold dimColor>
+            Worlds
+          </Text>
+          {worlds.map(([worldName], i) => (
+            <Text
+              key={worldName}
+              color={i === worldIndex ? 'magenta' : undefined}
+              bold={i === worldIndex}
+            >
+              {'  '}
+              {i + 1}. {worldName}
+            </Text>
+          ))}
+        </Box>
+      )}
+      {worlds.length === 0 && options.routes && analysis.worlds.length > 0 && (
         <InfoSection
           title="Worlds"
           lines={analysis.worlds.map(
@@ -334,6 +424,7 @@ export function DashboardApp({
               saveRecentLog(picked, recentLogsPath);
               setPickerOpen(false);
               setStatus(null);
+              setWorldIndex(-1);
             }}
             onCancel={() => setPickerOpen(false)}
             onQuit={onExit}
@@ -348,7 +439,7 @@ export function DashboardApp({
               ? `${analysis.diagnosis.grade} · ${GRADE_LABELS[analysis.diagnosis.grade]}`
               : 'no score'
           }
-          color={scoreColor}
+          color={scoreColor(analysis)}
         />
         <HeroTile
           value={hasFps ? sessionFps.avg.toFixed(1) : '—'}
@@ -396,4 +487,10 @@ export function DashboardApp({
       )}
     </Box>
   );
+}
+
+function scoreColor(analysis: ReturnType<typeof useLogAnalysis>): string {
+  return analysis.diagnosis
+    ? TIP_COLORS[GRADE_SEVERITY[analysis.diagnosis.grade]]
+    : 'gray';
 }

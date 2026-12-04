@@ -191,5 +191,12 @@ export function buildPickerChoices(
     });
   }
 
-  return choices;
+  // A typed path can collide with an existing choice (e.g. querying the
+  // parent directory) — keep the first entry for each path.
+  const seen = new Set<string>();
+  return choices.filter((choice) => {
+    if (seen.has(choice.path)) return false;
+    seen.add(choice.path);
+    return true;
+  });
 }

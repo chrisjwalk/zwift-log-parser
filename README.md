@@ -116,12 +116,14 @@ built-in picker (type to filter, `↑↓` + `Enter` to open, `Esc` to dismiss);
 recently opened logs are pinned first and remembered in
 `~/.config/zwift-log-parser/`. Keys are actions only:
 
-| Key | Action                                 |
-| --- | -------------------------------------- |
-| `p` | Open a log file (built-in picker)      |
-| `r` | Export the HTML report next to the log |
-| `j` | Write the JSON output to `<log>.json`  |
-| `q` | Quit                                   |
+| Key       | Action                                                                        |
+| --------- | ----------------------------------------------------------------------------- |
+| `w`/`1-9` | Drill into a world's FPS chart (`Esc` back)                                   |
+| `d`       | Full detail view — metadata, devices, per-world FPS (`↑↓` scroll, `Esc` back) |
+| `p`       | Open a log file (built-in picker)                                             |
+| `r`       | Export the HTML report next to the log                                        |
+| `j`       | Write the JSON output to `<log>.json`                                         |
+| `q`       | Quit                                                                          |
 
 Static mode (the full vertical detail view, render once and exit) is used
 automatically when output is piped or in CI, and can be forced with
