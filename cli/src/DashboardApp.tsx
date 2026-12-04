@@ -29,14 +29,13 @@ import type { AppOptions } from './App.js';
 // chart into one world full-width; Esc steps back up a level.
 // ---------------------------------------------------------------------------
 
-type TabId = 'summary' | 'session' | 'network' | 'devices' | 'worlds';
+type TabId = 'summary' | 'session' | 'network' | 'devices';
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'summary', label: 'Summary' },
   { id: 'session', label: 'Session' },
   { id: 'network', label: 'Network' },
   { id: 'devices', label: 'Devices' },
-  { id: 'worlds', label: 'Worlds' },
 ];
 
 interface DashboardAppProps {
@@ -116,7 +115,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   );
 }
 
-const HELP_LINE = 'q quit · 1-5 view · w world · p open · r report · j JSON';
+const HELP_LINE = 'q quit · 1-4 view · ↑↓ world · p open · r report · j JSON';
 
 export function DashboardApp({
   logfile,
@@ -164,7 +163,7 @@ export function DashboardApp({
         else setStatus('Open a log file first (p)');
         return;
       }
-      if (/^[1-5]$/.test(input)) {
+      if (/^[1-4]$/.test(input)) {
         const next = TABS[Number(input) - 1];
         if (next) {
           setTab(next.id);
@@ -172,7 +171,7 @@ export function DashboardApp({
         }
         return;
       }
-      if (tab === 'worlds') {
+      if (tab === 'summary' && worlds.length > 0) {
         if (key.upArrow) {
           setWorldIndex((i) => Math.max(-1, i - 1));
           return;
@@ -181,19 +180,6 @@ export function DashboardApp({
           setWorldIndex((i) => Math.min(worlds.length - 1, i + 1));
           return;
         }
-        if (input === 'w') {
-          // cycle among the worlds; arrows pick, w advances
-          setWorldIndex((i) => (i + 1) % worlds.length);
-          return;
-        }
-      }
-      if (input === 'w' && tab === 'summary' && worlds.length > 0) {
-        // cycle: whole session → world 1 → world 2 → … → whole session
-        setWorldIndex((i) => {
-          const next = i + 1;
-          return next >= worlds.length ? -1 : next;
-        });
-        return;
       }
       if (key.escape) {
         if (worldIndex >= 0) setWorldIndex(-1);
@@ -310,14 +296,14 @@ export function DashboardApp({
               · Min {Math.round(chartStats.min)} · P1{' '}
               {Math.round(chartStats.p1)} · Avg {chartStats.avg.toFixed(1)} ·
               P95 {Math.round(chartStats.p95)} · Max{' '}
-              {Math.round(chartStats.max)} · {chartStats.count} samples · w next
-              · esc back
+              {Math.round(chartStats.max)} · {chartStats.count} samples · esc
+              back
             </Text>
           ) : (
             <Text dimColor>
               {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
               {sessionFps.count} samples
-              {worlds.length > 1 ? ' · w drills into worlds' : ''}
+              {worlds.length > 1 ? ' · ↑↓ selects worlds' : ''}
             </Text>
           )}
         </>
@@ -437,55 +423,12 @@ export function DashboardApp({
     </SectionCard>
   );
 
-  const worldsCard = (
-    <SectionCard title="Worlds">
-      {worlds.length > 0 ? (
-        worlds.map(([worldName, data], i) => {
-          const stats = analysis.parser.calculateFpsStats(data.fps);
-          const selected = i === worldIndex;
-          return (
-            <Text key={worldName}>
-              {selected ? '▶ ' : '  '}
-              <Text color={selected ? 'cyan' : undefined} bold={selected}>
-                {worldName}
-              </Text>
-              <Text dimColor>
-                {' — '}
-                {analysis.parser.calculateDuration(
-                  data.startTime,
-                  data.endTime,
-                )}{' '}
-                · Min {Math.round(stats.min)} · P1 {Math.round(stats.p1)} · Avg{' '}
-                {stats.avg.toFixed(1)} · P95 {Math.round(stats.p95)} · Max{' '}
-                {Math.round(stats.max)} · {stats.count} samples · ↑↓ chart
-              </Text>
-            </Text>
-          );
-        })
-      ) : (
-        <Text dimColor>No world FPS data.</Text>
-      )}
-    </SectionCard>
-  );
-
-  const worldsTabChartHeight = Math.max(
-    4,
-    layout.chartHeight - 2 - worlds.length,
-  );
-
   const sectionView =
-    tab === 'session' ? (
-      sessionCard
-    ) : tab === 'network' ? (
-      networkCard
-    ) : tab === 'devices' ? (
-      devicesCard
-    ) : (
-      <>
-        {worldsCard}
-        {activeWorld && renderChartSection(worldsTabChartHeight)}
-      </>
-    );
+    tab === 'session'
+      ? sessionCard
+      : tab === 'network'
+        ? networkCard
+        : devicesCard;
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>
@@ -559,6 +502,34 @@ export function DashboardApp({
               color="cyan"
             />
           </Box>
+
+          {worlds.length > 0 && (
+            <Box marginBottom={1}>
+              <Text bold dimColor>
+                Worlds
+              </Text>
+              <Text key="all">
+                {'  '}
+                <Text
+                  color={worldIndex === -1 ? 'magenta' : undefined}
+                  bold={worldIndex === -1}
+                >
+                  All
+                </Text>
+              </Text>
+              {worlds.map(([worldName], i) => (
+                <Text key={worldName}>
+                  {'  '}
+                  <Text
+                    color={i === worldIndex ? 'magenta' : undefined}
+                    bold={i === worldIndex}
+                  >
+                    {i + 1}. {worldName}
+                  </Text>
+                </Text>
+              ))}
+            </Box>
+          )}
 
           {activeWorld ? (
             renderChartSection(layout.chartHeight)

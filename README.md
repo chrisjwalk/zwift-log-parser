@@ -112,21 +112,23 @@ On a terminal, the default is a one-screen dashboard sized to fit the
 terminal — hero tiles (performance score, avg/P1/P95 FPS), the whole-session
 FPS chart, and compact session/network/device cards, side by side on wide
 terminals. Navigation mirrors the HTML report's sections: a tab strip on
-top (`Summary · Session · Network · Devices · Worlds`, keys `1`-`5`), each
-section rendered in its own box like the report's cards. Run it with no
-arguments and it opens straight into the built-in picker (type to filter,
-`↑↓` + `Enter` to open, `Esc` to dismiss); recently opened logs are pinned
-first and remembered in `~/.config/zwift-log-parser/`. Keys are actions
-only:
+top (`Summary · Session · Network · Devices`, keys `1`-`4`), each section
+rendered in its own box like the report's cards. In the Summary, `↑↓`
+moves through the world chips (`All · 1. London · 2. Video`) and the chart
+drills into the selected world full-width; `Esc` steps back up. Run it
+with no arguments and it opens straight into the built-in picker (type to
+filter, `↑↓` + `Enter` to open, `Esc` to dismiss); recently opened logs
+are pinned first and remembered in `~/.config/zwift-log-parser/`. Keys are
+actions only:
 
-| Key     | Action                                                      |
-| ------- | ----------------------------------------------------------- |
-| `1`-`5` | Switch section (Summary, Session, Network, Devices, Worlds) |
-| `w`     | Drill the chart into a world, full-width (`Esc` back)       |
-| `p`     | Open a log file (built-in picker)                           |
-| `r`     | Export the HTML report next to the log                      |
-| `j`     | Write the JSON output to `<log>.json`                       |
-| `q`     | Quit                                                        |
+| Key     | Action                                                       |
+| ------- | ------------------------------------------------------------ |
+| `1`-`4` | Switch section (Summary, Session, Network, Devices)          |
+| `↑↓`    | Select a world in the Summary (full-width chart, `Esc` back) |
+| `p`     | Open a log file (built-in picker)                            |
+| `r`     | Export the HTML report next to the log                       |
+| `j`     | Write the JSON output to `<log>.json`                        |
+| `q`     | Quit                                                         |
 
 Static mode (the full vertical detail view, render once and exit) is used
 automatically when output is piped or in CI, and can be forced with
