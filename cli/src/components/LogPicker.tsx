@@ -9,7 +9,7 @@ import { buildPickerChoices, resolveStartDir } from '@zwift-log-parser/core';
 // arrows + enter to open, escape to close.
 // ---------------------------------------------------------------------------
 
-export const PICKER_VISIBLE_ROWS = 10;
+export const PICKER_VISIBLE_ROWS = 15;
 
 interface LogPickerProps {
   /** Directory to list (test seam — defaults to the Zwift logs dir/cwd). */
@@ -27,16 +27,17 @@ export function LogPicker({
   onCancel,
   onQuit,
 }: LogPickerProps) {
-  const dir = useMemo(
+  const initialDir = useMemo(
     () => resolveStartDir(startDir, os.homedir(), process.cwd()),
     [startDir],
   );
+  const [currentDir, setCurrentDir] = useState(initialDir);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
 
   const choices = useMemo(
-    () => buildPickerChoices(dir, ['.log', '.txt'], recentLogs, query),
-    [dir, recentLogs, query],
+    () => buildPickerChoices(currentDir, ['.log', '.txt'], recentLogs, query),
+    [currentDir, recentLogs, query],
   );
 
   useEffect(() => {
@@ -57,7 +58,13 @@ export function LogPicker({
       }
       if (key.return) {
         const choice = choices[clamped];
-        if (choice) onPick(choice.path);
+        if (!choice) return;
+        if (choice.directory) {
+          setCurrentDir(choice.path);
+          setQuery('');
+        } else {
+          onPick(choice.path);
+        }
         return;
       }
       if (key.escape) {
@@ -96,7 +103,7 @@ export function LogPicker({
       <Text bold color="cyan">
         Open a Zwift log file
       </Text>
-      <Text dimColor>{dir}</Text>
+      <Text dimColor>{currentDir}</Text>
       <Text>
         {'❯ '}
         {query}
@@ -113,8 +120,8 @@ export function LogPicker({
           color={i === clamped ? 'cyan' : undefined}
           bold={i === clamped}
         >
-          {i === clamped ? '▶' : ' '} {choice.name}{' '}
-          <Text dimColor>{choice.description}</Text>
+          {i === clamped ? '▶' : ' '} {choice.directory ? '📁' : '📄'}{' '}
+          {choice.name} <Text dimColor>{choice.description}</Text>
         </Text>
       ))}
       <Text dimColor>

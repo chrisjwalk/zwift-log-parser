@@ -21,6 +21,8 @@ export interface PickerChoice {
   recent: boolean;
   /** A raw typed path with no matching log file — "open this path anyway". */
   manual: boolean;
+  /** Navigate into this entry instead of opening it. */
+  directory: boolean;
 }
 
 export function defaultLogsDir(homeDir: string): string {
@@ -87,9 +89,22 @@ export function listLogFiles(
 const PATH_LIKE = /^(~|\/|\.{1,2}\/)/;
 
 /**
+ * Subdirectories of `dir`, alphabetical. Hidden (dot) directories are
+ * excluded — .git/.github/.husky/etc. are noise when hunting for logs.
+ */
+export function listDirectories(dir: string): { name: string; path: string }[] {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => ({ name: entry.name, path: path.join(dir, entry.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
  * Filtered picker list: a manually typed path (when path-like and nothing
- * matches it), then recently picked logs from other directories, then the
- * directory's log files. Recents never appear twice.
+ * matches it), then recently picked logs from other directories, then
+ * subdirectories to browse into, then the directory's log files, and finally
+ * a parent-directory entry. Recents never appear twice.
  */
 export function buildPickerChoices(
   dir: string,
@@ -119,6 +134,7 @@ export function buildPickerChoices(
       description: 'open this path',
       recent: false,
       manual: true,
+      directory: false,
     });
   }
 
@@ -130,6 +146,20 @@ export function buildPickerChoices(
         description: `recent · ${path.dirname(entry)}`,
         recent: true,
         manual: false,
+        directory: false,
+      });
+    }
+  }
+
+  for (const entry of listDirectories(dir)) {
+    if (matches(entry.name)) {
+      choices.push({
+        name: entry.name,
+        path: entry.path,
+        description: 'directory',
+        recent: false,
+        manual: false,
+        directory: true,
       });
     }
   }
@@ -144,8 +174,21 @@ export function buildPickerChoices(
           : `${file.mtimeLabel} · ${file.sizeLabel}`,
         recent: recentSet.has(path.resolve(file.path)),
         manual: false,
+        directory: false,
       });
     }
+  }
+
+  const parent = path.dirname(dir);
+  if (parent !== dir) {
+    choices.push({
+      name: '.. (parent directory)',
+      path: parent,
+      description: '',
+      recent: false,
+      manual: false,
+      directory: true,
+    });
   }
 
   return choices;

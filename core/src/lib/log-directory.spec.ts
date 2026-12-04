@@ -153,17 +153,51 @@ describe('buildPickerChoices', () => {
 
   it('lists directory files newest first with dates and sizes', () => {
     const choices = buildPickerChoices(dir, ['.log', '.txt'], [], '');
-    expect(choices.map((c) => c.name)).toEqual(['Log.txt', 'Log (old 1).txt']);
-    expect(choices[0]).toMatchObject({
+    const files = choices.filter((c) => !c.directory);
+    expect(files.map((c) => c.name)).toEqual(['Log.txt', 'Log (old 1).txt']);
+    expect(files[0]).toMatchObject({
       path: join(dir, 'Log.txt'),
       description: '2026-01-10 18:14 · 7 B',
       manual: false,
+      directory: false,
     });
   });
 
   it('filters by a case-insensitive query', () => {
     const choices = buildPickerChoices(dir, ['.log', '.txt'], [], 'old');
-    expect(choices.map((c) => c.name)).toEqual(['Log (old 1).txt']);
+    const files = choices.filter((c) => !c.directory);
+    expect(files.map((c) => c.name)).toEqual(['Log (old 1).txt']);
+  });
+
+  it('lists subdirectories before files with the directory flag', () => {
+    mkdirSync(join(dir, 'subdir'));
+    mkdirSync(join(dir, 'archive'));
+    mkdirSync(join(dir, '.hidden'));
+    const choices = buildPickerChoices(dir, ['.log', '.txt'], [], '');
+    const directories = choices.filter((c) => c.directory);
+    expect(directories.map((c) => c.name)).toEqual([
+      'archive',
+      'subdir',
+      '.. (parent directory)',
+    ]);
+    expect(directories[0]).toMatchObject({
+      path: join(dir, 'archive'),
+      directory: true,
+    });
+    expect(choices.findIndex((c) => c.directory)).toBeLessThan(
+      choices.findIndex((c) => c.name === 'Log.txt'),
+    );
+  });
+
+  it('includes a parent entry that is absent at the filesystem root', () => {
+    const choices = buildPickerChoices(dir, ['.log', '.txt'], [], '');
+    const parent = choices.find((c) => c.name === '.. (parent directory)');
+    expect(parent).toMatchObject({ path: join(dir, '..'), directory: true });
+
+    const rootChoices = buildPickerChoices('/', ['.log', '.txt'], [], '');
+    expect(rootChoices.some((c) => c.name === '.. (parent directory)')).toBe(
+      false,
+    );
   });
 
   it('pins recent logs from other directories with a recent marker', () => {
@@ -203,10 +237,10 @@ describe('buildPickerChoices', () => {
     expect(choices.some((c) => c.manual)).toBe(false);
   });
 
-  it('lists nothing for an empty directory and no recents', () => {
+  it('lists only the parent entry for an empty directory and no recents', () => {
     const empty = mkdtempSync(join(tmpdir(), 'zlp-empty-'));
     const choices = buildPickerChoices(empty, ['.log', '.txt'], [], '');
-    expect(choices).toEqual([]);
+    expect(choices.map((c) => c.name)).toEqual(['.. (parent directory)']);
     rmSync(empty, { recursive: true, force: true });
   });
 });

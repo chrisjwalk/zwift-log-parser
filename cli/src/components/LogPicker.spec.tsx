@@ -1,6 +1,6 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -57,8 +57,8 @@ describe('LogPicker', () => {
     const { lastFrame } = renderPicker();
     const frame = lastFrame() ?? '';
     expect(frame).toContain('Open a Zwift log file');
-    expect(frame).toContain('Log.txt');
-    expect(frame).toContain('Log (old 1).txt');
+    expect(frame).toContain('📄 Log.txt');
+    expect(frame).toContain('📄 Log (old 1).txt');
     expect(frame).toContain('2026-01-10 18:14');
     expect(frame.indexOf('Log.txt')).toBeLessThan(
       frame.indexOf('Log (old 1).txt'),
@@ -83,7 +83,7 @@ describe('LogPicker', () => {
     await tick();
     const frame = lastFrame() ?? '';
     expect(frame).toContain('Log (old 1).txt');
-    expect(frame).not.toContain('Log.txt\n');
+    expect(frame).not.toContain('📄 Log.txt');
   });
 
   it('opens the highlighted choice on enter', async () => {
@@ -97,13 +97,34 @@ describe('LogPicker', () => {
     const { stdin, lastFrame } = renderPicker();
     stdin.write('\x1b[B'); // down
     await tick();
-    expect(lastFrame()).toContain('▶ Log (old 1).txt');
+    expect(lastFrame()).toContain('▶ 📄 Log (old 1).txt');
     stdin.write('\x1b[A'); // up
     await tick();
-    expect(lastFrame()).toContain('▶ Log.txt');
+    expect(lastFrame()).toContain('▶ 📄 Log.txt');
     stdin.write('\r');
     await tick();
     expect(onPick).toHaveBeenCalledWith(join(dir, 'Log.txt'));
+  });
+
+  it('navigates into a subdirectory and back up with the parent entry', async () => {
+    const sub = join(dir, 'logs');
+    mkdirSync(sub);
+    writeFileSync(join(sub, 'Other.txt'), 'content');
+    const { stdin, lastFrame } = renderPicker();
+    expect(lastFrame()).toContain('📁 logs');
+    stdin.write('\r'); // first choice is the subdirectory
+    await tick();
+    const subFrame = lastFrame() ?? '';
+    expect(subFrame).toContain(sub);
+    expect(subFrame).toContain('Other.txt');
+    expect(onPick).not.toHaveBeenCalled();
+    // down to the parent entry and enter
+    stdin.write('\x1b[B');
+    await tick();
+    stdin.write('\r');
+    await tick();
+    const backFrame = lastFrame() ?? '';
+    expect(backFrame).toContain('📄 Log.txt');
   });
 
   it('opens a typed path when nothing matches it', async () => {
