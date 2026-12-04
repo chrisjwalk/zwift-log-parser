@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react';
 import { Box, Text, useApp } from 'ink';
-import { ZwiftLogParser } from '@zwift-log-parser/core';
+import { ZwiftLogParser, diagnoseSession } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
 import { MetadataPanel } from './components/MetadataPanel.js';
 import { DevicesPanel } from './components/DevicesPanel.js';
 import { WorldsPanel } from './components/WorldsPanel.js';
+import { DiagnosticsPanel } from './components/DiagnosticsPanel.js';
 import { FpsPanel, type WorldFpsData } from './components/FpsPanel.js';
 
 export interface AppOptions {
@@ -20,7 +21,12 @@ interface AppProps {
   parserFactory?: () => ZwiftLogParser;
 }
 
-export function App({ logfile, options, version, parserFactory = () => new ZwiftLogParser() }: AppProps) {
+export function App({
+  logfile,
+  options,
+  version,
+  parserFactory = () => new ZwiftLogParser(),
+}: AppProps) {
   const { exit } = useApp();
 
   let error: string | null = null;
@@ -62,15 +68,32 @@ export function App({ logfile, options, version, parserFactory = () => new Zwift
 
   const sessionDuration =
     entries.length > 0
-      ? parser.calculateDuration(entries[0].timestamp, entries[entries.length - 1].timestamp)
+      ? parser.calculateDuration(
+          entries[0].timestamp,
+          entries[entries.length - 1].timestamp,
+        )
+      : undefined;
+
+  const diagnosis =
+    entries.length > 0
+      ? diagnoseSession({
+          fps: parser.calculateFpsStats(entries.map((entry) => entry.fps)),
+          metadata,
+          networkStats,
+        })
       : undefined;
 
   return (
     <Box flexDirection="column" paddingBottom={1}>
       <Banner version={version} />
       {options.metadata && (
-        <MetadataPanel metadata={metadata} duration={sessionDuration} networkStats={networkStats} />
+        <MetadataPanel
+          metadata={metadata}
+          duration={sessionDuration}
+          networkStats={networkStats}
+        />
       )}
+      {diagnosis && <DiagnosticsPanel diagnosis={diagnosis} />}
       {devices.length > 0 && <DevicesPanel devices={devices} />}
       {options.routes && worlds.length > 0 && <WorldsPanel worlds={worlds} />}
       {options.fps && (

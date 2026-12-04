@@ -1,3 +1,4 @@
+import type { Diagnosis, TipSeverity } from './diagnostics';
 import type {
   FpsStats,
   LogMetadata,
@@ -38,6 +39,7 @@ export type ReportData = {
   networkStats?: NetworkStats;
   worlds?: ReportWorld[];
   fps?: ReportFpsWorld[];
+  diagnosis?: Diagnosis;
 };
 
 export function escapeHtml(value: string): string {
@@ -167,6 +169,35 @@ function worldsSection(worlds: ReportWorld[]): string {
   return blocks;
 }
 
+const GRADE_META: Record<
+  Diagnosis['grade'],
+  { label: string; severity: TipSeverity }
+> = {
+  A: { label: 'Excellent', severity: 'good' },
+  B: { label: 'Strong', severity: 'good' },
+  C: { label: 'Fair', severity: 'warning' },
+  D: { label: 'Needs attention', severity: 'serious' },
+  F: { label: 'Critical', severity: 'critical' },
+};
+
+function diagnosticsSection(diagnosis: Diagnosis): string {
+  const { label, severity } = GRADE_META[diagnosis.grade];
+  const tips = diagnosis.tips
+    .map(
+      (tip) =>
+        `<li class="tip ${tip.severity}"><span class="tip-icon">${tip.icon}</span><span class="tip-text">${escapeHtml(tip.text)}</span></li>`,
+    )
+    .join('\n');
+  return `<div class="score-row">
+<div class="score-hero">
+<div class="score-value">${diagnosis.score}</div>
+<div class="score-grade ${severity}">${diagnosis.grade} · ${label}</div>
+</div>
+<div class="score-meta">Performance score — FPS 50% · stutter 30% · network 20%</div>
+</div>
+<ul class="tips">\n${tips}\n</ul>`;
+}
+
 function fpsSections(fpsWorlds: ReportFpsWorld[]): string {
   return fpsWorlds
     .map(({ world, stats, samples, startTime, endTime, duration }) => {
@@ -242,6 +273,12 @@ export function generateReportHtml(data: ReportData): string {
     );
   }
 
+  if (data.diagnosis) {
+    sections.push(
+      `<section class="card"><h2>Diagnostics</h2>${diagnosticsSection(data.diagnosis)}</section>`,
+    );
+  }
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -274,6 +311,22 @@ td{border-bottom:1px solid #21262d;padding:8px 10px}
 svg.chart{width:100%;height:auto;display:block}
 .axis-label{font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#8b949e}
 .tooltip{position:absolute;pointer-events:none;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:6px 10px;font-size:12px;white-space:nowrap}
+.score-row{display:flex;align-items:center;gap:20px;margin-bottom:16px;flex-wrap:wrap}
+.score-hero{display:flex;align-items:center;gap:14px}
+.score-value{font-size:44px;font-weight:800;line-height:1}
+.score-grade{font-weight:700;font-size:14px;padding:4px 12px;border-radius:999px;border:1px solid}
+.score-grade.good{color:#0aac23;border-color:#0aac23}
+.score-grade.warning{color:#fbb315;border-color:#fbb315}
+.score-grade.serious{color:#f18a59;border-color:#f18a59}
+.score-grade.critical{color:#dc3c3d;border-color:#dc3c3d}
+.score-meta{color:#8b949e;font-size:13px;margin-left:auto}
+ul.tips{list-style:none;margin:0;padding:0}
+.tip{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid #30363d;border-left-width:4px;border-radius:8px;margin-bottom:8px;font-size:14px}
+.tip.good{border-left-color:#0aac23}
+.tip.warning{border-left-color:#fbb315}
+.tip.serious{border-left-color:#f18a59}
+.tip.critical{border-left-color:#dc3c3d}
+.tip-icon{flex-shrink:0}
 footer{margin-top:32px;font-size:13px;color:#8b949e}
 footer a{color:#338ced}
 </style>
