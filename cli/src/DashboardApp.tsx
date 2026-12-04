@@ -172,6 +172,21 @@ export function DashboardApp({
         }
         return;
       }
+      if (tab === 'worlds') {
+        if (key.upArrow) {
+          setWorldIndex((i) => Math.max(-1, i - 1));
+          return;
+        }
+        if (key.downArrow) {
+          setWorldIndex((i) => Math.min(worlds.length - 1, i + 1));
+          return;
+        }
+        if (input === 'w') {
+          // cycle among the worlds; arrows pick, w advances
+          setWorldIndex((i) => (i + 1) % worlds.length);
+          return;
+        }
+      }
       if (input === 'w' && tab === 'summary' && worlds.length > 0) {
         // cycle: whole session → world 1 → world 2 → … → whole session
         setWorldIndex((i) => {
@@ -256,23 +271,7 @@ export function DashboardApp({
     </Box>
   );
 
-  const chart = hasFps
-    ? asciichart.plot(
-        [
-          analysis.parser.downsampleData(
-            chartData,
-            activeWorld ? layout.fullChartWidth : layout.chartWidth,
-          ),
-        ],
-        {
-          height: layout.chartHeight,
-          min: Math.floor(chartStats.min) - 5,
-          max: Math.ceil(chartStats.max) + 5,
-        },
-      )
-    : '';
-
-  const chartSection = (
+  const renderChartSection = (chartHeight: number) => (
     <Box
       flexDirection="column"
       borderStyle="round"
@@ -287,7 +286,21 @@ export function DashboardApp({
       </Text>
       {hasFps ? (
         <>
-          <Text color={activeWorld ? 'magenta' : 'cyan'}>{chart}</Text>
+          <Text color={activeWorld ? 'magenta' : 'cyan'}>
+            {asciichart.plot(
+              [
+                analysis.parser.downsampleData(
+                  chartData,
+                  activeWorld ? layout.fullChartWidth : layout.chartWidth,
+                ),
+              ],
+              {
+                height: chartHeight,
+                min: Math.floor(chartStats.min) - 5,
+                max: Math.ceil(chartStats.max) + 5,
+              },
+            )}
+          </Text>
           {activeWorld ? (
             <Text dimColor>
               {analysis.parser.calculateDuration(
@@ -323,9 +336,6 @@ export function DashboardApp({
   const infoSection = (
     <Box
       flexDirection="column"
-      borderStyle="round"
-      borderColor="#30363d"
-      paddingX={1}
       marginBottom={1}
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
@@ -430,12 +440,13 @@ export function DashboardApp({
   const worldsCard = (
     <SectionCard title="Worlds">
       {worlds.length > 0 ? (
-        worlds.map(([worldName, data]) => {
+        worlds.map(([worldName, data], i) => {
           const stats = analysis.parser.calculateFpsStats(data.fps);
+          const selected = i === worldIndex;
           return (
             <Text key={worldName}>
-              {'  '}
-              <Text color="cyan" bold>
+              {selected ? '▶ ' : '  '}
+              <Text color={selected ? 'cyan' : undefined} bold={selected}>
                 {worldName}
               </Text>
               <Text dimColor>
@@ -446,7 +457,7 @@ export function DashboardApp({
                 )}{' '}
                 · Min {Math.round(stats.min)} · P1 {Math.round(stats.p1)} · Avg{' '}
                 {stats.avg.toFixed(1)} · P95 {Math.round(stats.p95)} · Max{' '}
-                {Math.round(stats.max)} · {stats.count} samples · w to chart
+                {Math.round(stats.max)} · {stats.count} samples · ↑↓ chart
               </Text>
             </Text>
           );
@@ -457,14 +468,24 @@ export function DashboardApp({
     </SectionCard>
   );
 
+  const worldsTabChartHeight = Math.max(
+    4,
+    layout.chartHeight - 2 - worlds.length,
+  );
+
   const sectionView =
-    tab === 'session'
-      ? sessionCard
-      : tab === 'network'
-        ? networkCard
-        : tab === 'devices'
-          ? devicesCard
-          : worldsCard;
+    tab === 'session' ? (
+      sessionCard
+    ) : tab === 'network' ? (
+      networkCard
+    ) : tab === 'devices' ? (
+      devicesCard
+    ) : (
+      <>
+        {worldsCard}
+        {activeWorld && renderChartSection(worldsTabChartHeight)}
+      </>
+    );
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>
@@ -540,15 +561,15 @@ export function DashboardApp({
           </Box>
 
           {activeWorld ? (
-            chartSection
+            renderChartSection(layout.chartHeight)
           ) : layout.twoColumns ? (
             <Box flexDirection="row">
-              {chartSection}
+              {renderChartSection(layout.chartHeight)}
               {infoSection}
             </Box>
           ) : (
             <>
-              {chartSection}
+              {renderChartSection(layout.chartHeight)}
               {infoSection}
             </>
           )}

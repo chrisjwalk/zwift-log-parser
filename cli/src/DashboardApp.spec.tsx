@@ -236,8 +236,59 @@ describe('DashboardApp', () => {
       const frame = lastFrame() ?? '';
       expect(frame).toContain('London');
       expect(frame).toContain('Video');
-      expect(frame).toContain('w to chart');
+      expect(frame).toContain('↑↓ chart');
       expect(frame).toContain('610 samples');
+    });
+
+    it('arrows select a world in the worlds tab and show its chart', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('5');
+      await tick();
+      expect(lastFrame()).not.toContain('📍 London');
+      stdin.write('\x1b[B'); // down → select London
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+      stdin.write('\x1b[B'); // down → Video
+      await tick();
+      expect(lastFrame()).toContain('📍 Video');
+      expect(lastFrame()).not.toContain('📍 London');
+      stdin.write('\x1b[A'); // up → back to London
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+    });
+
+    it('w cycles worlds inside the worlds tab', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('5');
+      await tick();
+      stdin.write('w');
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+      stdin.write('w');
+      await tick();
+      expect(lastFrame()).toContain('📍 Video');
+    });
+
+    it('esc deselects the world in the worlds tab', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('5');
+      await tick();
+      stdin.write('\x1b[B');
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+      stdin.write('\x1b');
+      await tick();
+      expect(lastFrame()).not.toContain('📍 London');
+      expect(lastFrame()).toContain('Worlds');
     });
 
     it('esc returns to the summary from any section', async () => {
