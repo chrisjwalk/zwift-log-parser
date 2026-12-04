@@ -93,8 +93,6 @@ function SectionCard({
       borderStyle="round"
       borderColor="#30363d"
       paddingX={1}
-      marginTop={1}
-      marginBottom={1}
     >
       <Text bold color="blue">
         {title}
@@ -295,7 +293,7 @@ export function DashboardApp({
   }
 
   const navStrip = (
-    <Box marginTop={1}>
+    <Box marginTop={1} marginBottom={1}>
       {TABS.map((entry, i) => (
         <Text key={entry.id}>
           {i > 0 && '  '}
