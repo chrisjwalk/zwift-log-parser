@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.4.2...zwift-log-parser-v0.5.0) (2026-12-04)
+
+
+### Features
+
+* generate standalone HTML reports with stats and FPS charts ([#69](https://github.com/chrisjwalk/zwift-log-parser/issues/69)) ([9249dc4](https://github.com/chrisjwalk/zwift-log-parser/commit/9249dc4b549541be54f99923e7080abd7a5109a3)), closes [#40](https://github.com/chrisjwalk/zwift-log-parser/issues/40)
+* interactive dashboard TUI — dual-mode UX, built-in picker, report-style sections ([#74](https://github.com/chrisjwalk/zwift-log-parser/issues/74)) ([69d1248](https://github.com/chrisjwalk/zwift-log-parser/commit/69d1248681d613fc70908312ea637fd7712a6c8f))
+* multi-log comparison report — config changes vs FPS ([#73](https://github.com/chrisjwalk/zwift-log-parser/issues/73)) ([57e493a](https://github.com/chrisjwalk/zwift-log-parser/commit/57e493adbd10e5e2fc07a1325d4aeada8e7b6600)), closes [#67](https://github.com/chrisjwalk/zwift-log-parser/issues/67)
+* performance score and diagnostic tips in reports ([#71](https://github.com/chrisjwalk/zwift-log-parser/issues/71)) ([7d00e56](https://github.com/chrisjwalk/zwift-log-parser/commit/7d00e563f3b37a75dd52ddf44e0ec1e32280f629))
+
 ## [0.4.2](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.4.1...zwift-log-parser-v0.4.2) (2026-12-03)
 
 
