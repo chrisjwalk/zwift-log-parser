@@ -106,23 +106,24 @@ Options:
   -h, --help         Display help information
 ```
 
-### Interactive TUI
+### Interactive dashboard
 
-On a terminal, the default is an interactive app. Keyboard controls:
+On a terminal, the default is a one-screen dashboard sized to fit the
+terminal — hero tiles (performance score, avg/P1/P95 FPS), the whole-session
+FPS chart, and compact session/network/device/world sections, side by side
+on wide terminals. Keys are actions only:
 
-| Key             | Action                                                                     |
-| --------------- | -------------------------------------------------------------------------- |
-| `↑` `↓`         | Move between panels (scrolls the FPS charts when the FPS panel is focused) |
-| `←` `→` / `Tab` | Move between panels                                                        |
-| `1-9`           | Jump to a panel                                                            |
-| `r`             | Export the HTML report next to the log                                     |
-| `j`             | Write the JSON output to `<log>.json`                                      |
-| `p`             | Pick a different log file and re-parse                                     |
-| `q` / `Esc`     | Quit                                                                       |
+| Key         | Action                                 |
+| ----------- | -------------------------------------- |
+| `r`         | Export the HTML report next to the log |
+| `j`         | Write the JSON output to `<log>.json`  |
+| `p`         | Pick a different log file and re-parse |
+| `q` / `Esc` | Quit                                   |
 
-Static mode (render once, exit) is used automatically when output is piped
-or in CI, and can be forced with `--static` or `ZLP_TUI=static`; use
-`ZLP_TUI=interactive` to force interactive mode.
+Static mode (the full vertical detail view, render once and exit) is used
+automatically when output is piped or in CI, and can be forced with
+`--static` or `ZLP_TUI=static`; use `ZLP_TUI=interactive` to force the
+dashboard.
 
 The file picker is a fuzzy search over your logs directory
 (`~/Documents/Zwift/Logs` when it exists) with dates and sizes shown;

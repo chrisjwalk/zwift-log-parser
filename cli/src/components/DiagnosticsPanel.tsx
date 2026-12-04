@@ -4,14 +4,14 @@ import type { Diagnosis, TipSeverity } from '@zwift-log-parser/core';
 import { Section } from './Section.js';
 
 // Status colors paired with icon + label, never color alone
-const TIP_COLORS: Record<TipSeverity, string> = {
+export const TIP_COLORS: Record<TipSeverity, string> = {
   good: 'green',
   warning: 'yellow',
   serious: '#f18a59',
   critical: 'red',
 };
 
-const GRADE_LABELS: Record<Diagnosis['grade'], string> = {
+export const GRADE_LABELS: Record<Diagnosis['grade'], string> = {
   A: 'Excellent',
   B: 'Strong',
   C: 'Fair',
@@ -19,7 +19,7 @@ const GRADE_LABELS: Record<Diagnosis['grade'], string> = {
   F: 'Critical',
 };
 
-const GRADE_SEVERITY: Record<Diagnosis['grade'], TipSeverity> = {
+export const GRADE_SEVERITY: Record<Diagnosis['grade'], TipSeverity> = {
   A: 'good',
   B: 'good',
   C: 'warning',

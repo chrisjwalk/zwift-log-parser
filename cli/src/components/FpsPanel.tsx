@@ -20,14 +20,7 @@ interface FpsPanelProps {
   worlds: WorldSession[];
   worldFpsMap: Map<string, WorldFpsData>;
   parser: ZwiftLogParser;
-  /** First visible row of each per-world chart (interactive scrolling). */
-  scrollOffset?: number;
-  /** Max rows shown per per-world chart; omitted = full chart. */
-  scrollWindow?: number;
 }
-
-/** Rows of each per-world chart visible in interactive mode. */
-export const FPS_SCROLL_WINDOW = 8;
 
 interface StatsRowProps {
   stats: FpsStats;
@@ -60,8 +53,6 @@ export function FpsPanel({
   worlds,
   worldFpsMap,
   parser,
-  scrollOffset = 0,
-  scrollWindow,
 }: FpsPanelProps) {
   if (entries.length === 0) {
     return (
@@ -131,28 +122,14 @@ export function FpsPanel({
         );
         const duration = parser.calculateDuration(data.startTime, data.endTime);
 
-        const chartRows = chart.split('\n');
-        const maxOffset = Math.max(
-          0,
-          chartRows.length - (scrollWindow ?? chartRows.length),
-        );
-        const offset = Math.min(scrollOffset, maxOffset);
-        const visibleRows = scrollWindow
-          ? chartRows.slice(offset, offset + scrollWindow)
-          : chartRows;
-        const belowRows = chartRows.length - (offset + visibleRows.length);
-
         return (
           <Box key={worldName} flexDirection="column" marginTop={1}>
             <Text color="blue" bold>
               {'  '}📍 {worldName}
             </Text>
             <Box marginTop={1}>
-              <Text color="blue">{visibleRows.join('\n')}</Text>
+              <Text color="blue">{chart}</Text>
             </Box>
-            {belowRows > 0 && (
-              <Text dimColor>{belowRows} more rows · ↓ to scroll</Text>
-            )}
             <Box marginTop={1} marginBottom={1}>
               <StatsRow stats={stats} duration={duration} />
             </Box>

@@ -1,0 +1,302 @@
+import React, { useState } from 'react';
+import { Box, Text, useInput, useStdout } from 'ink';
+import * as asciichart from 'asciichart';
+import { ZwiftLogParser } from '@zwift-log-parser/core';
+import { Banner } from './components/Banner.js';
+import {
+  GRADE_LABELS,
+  GRADE_SEVERITY,
+  TIP_COLORS,
+} from './components/DiagnosticsPanel.js';
+import { dashboardLayout, type TerminalSize } from './dashboard-layout.js';
+import { useLogAnalysis } from './use-log-analysis.js';
+import type { AppOptions } from './App.js';
+
+// ---------------------------------------------------------------------------
+// One-screen dashboard — everything visible at once, sized to the terminal,
+// no focus or scrolling. Keys are actions only: q/esc quit, p re-pick,
+// r/j export. The static renderer remains the full-detail vertical view.
+// ---------------------------------------------------------------------------
+
+export type TuiExitReason = 'quit' | 'repick';
+
+interface DashboardAppProps {
+  logfile: string;
+  options: AppOptions;
+  version: string;
+  parserFactory?: () => ZwiftLogParser;
+  /** Returns a status message shown in the footer. */
+  onExportReport: (logfile: string) => string;
+  /** Returns a status message shown in the footer. */
+  onExportJson: (logfile: string) => string;
+  onExit: (reason: TuiExitReason) => void;
+  /** Test seam — defaults to the real terminal size. */
+  terminalSize?: TerminalSize;
+}
+
+interface HeroTileProps {
+  value: string;
+  label: string;
+  color: string;
+}
+
+function HeroTile({ value, label, color }: HeroTileProps) {
+  return (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={color}
+      paddingX={2}
+      marginRight={1}
+      marginBottom={1}
+    >
+      <Text bold color={color}>
+        {value}
+      </Text>
+      <Text dimColor>{label}</Text>
+    </Box>
+  );
+}
+
+interface InfoSectionProps {
+  title: string;
+  lines: string[];
+}
+
+function InfoSection({ title, lines }: InfoSectionProps) {
+  const visible = lines.filter((line) => line.length > 0);
+  if (visible.length === 0) return null;
+  return (
+    <Box flexDirection="column" marginBottom={1}>
+      <Text bold dimColor>
+        {title}
+      </Text>
+      {visible.map((line) => (
+        <Text key={line}>
+          {'  '}
+          {line}
+        </Text>
+      ))}
+    </Box>
+  );
+}
+
+const HELP_LINE = 'q quit · r report · j JSON · p pick';
+
+export function DashboardApp({
+  logfile,
+  options,
+  version,
+  parserFactory = () => new ZwiftLogParser(),
+  onExportReport,
+  onExportJson,
+  onExit,
+  terminalSize,
+}: DashboardAppProps) {
+  const analysis = useLogAnalysis(logfile, options, parserFactory);
+  const { stdout } = useStdout();
+  const [status, setStatus] = useState<string | null>(null);
+
+  useInput((input, key) => {
+    if (key.escape || input === 'q') {
+      onExit('quit');
+      return;
+    }
+    if (input === 'p') {
+      onExit('repick');
+      return;
+    }
+    if (input === 'r') {
+      setStatus(onExportReport(logfile));
+      return;
+    }
+    if (input === 'j') {
+      setStatus(onExportJson(logfile));
+    }
+  });
+
+  if (analysis.error) {
+    return (
+      <Box>
+        <Text color="red" bold>
+          Error:{' '}
+        </Text>
+        <Text color="red">{analysis.error}</Text>
+      </Box>
+    );
+  }
+
+  const { metadata, fps: entries } = analysis.content;
+  const layout = dashboardLayout(
+    terminalSize ?? {
+      width: stdout?.columns ?? 80,
+      height: stdout?.rows ?? 24,
+    },
+  );
+
+  const sessionFps = analysis.parser.calculateFpsStats(
+    entries.map((entry) => entry.fps),
+  );
+  const hasFps = sessionFps.count > 0;
+
+  const scoreColor = analysis.diagnosis
+    ? TIP_COLORS[GRADE_SEVERITY[analysis.diagnosis.grade]]
+    : 'gray';
+
+  const chart = hasFps
+    ? asciichart.plot(
+        [
+          analysis.parser.downsampleData(
+            entries.map((entry) => entry.fps),
+            layout.chartWidth,
+          ),
+        ],
+        {
+          height: layout.chartHeight,
+          min: Math.floor(sessionFps.min) - 5,
+          max: Math.ceil(sessionFps.max) + 5,
+        },
+      )
+    : '';
+
+  const chartSection = (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="#30363d"
+      paddingX={1}
+      flexGrow={1}
+      marginRight={layout.twoColumns ? 1 : 0}
+      marginBottom={1}
+    >
+      <Text bold color="blue">
+        FPS — whole session
+      </Text>
+      {hasFps ? (
+        <>
+          <Text color="cyan">{chart}</Text>
+          <Text dimColor>
+            {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
+            {sessionFps.count} samples
+          </Text>
+        </>
+      ) : (
+        <Text color="yellow">No FPS entries found in log file.</Text>
+      )}
+    </Box>
+  );
+
+  const infoSection = (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="#30363d"
+      paddingX={1}
+      marginBottom={1}
+      width={layout.twoColumns ? layout.infoColumnWidth : undefined}
+    >
+      <InfoSection
+        title="Session"
+        lines={[
+          metadata.logTime ?? '',
+          analysis.sessionDuration ?? '',
+          [metadata.gpu, metadata.graphicsProfile].filter(Boolean).join(' · '),
+          [metadata.resolution, metadata.shadowResolution]
+            .filter(Boolean)
+            .join(' · '),
+        ]}
+      />
+      {analysis.networkStats && (
+        <InfoSection
+          title="Network"
+          lines={[
+            `TCP ${analysis.networkStats.tcpDisconnects} · UDP ${analysis.networkStats.udpTimeouts}`,
+          ]}
+        />
+      )}
+      <InfoSection
+        title="Devices"
+        lines={[analysis.devices.map((device) => device.name).join(', ')]}
+      />
+      {options.routes && (
+        <InfoSection
+          title="Worlds"
+          lines={analysis.worlds.map(
+            (world) =>
+              `${world.name} — ${world.activities
+                .map((activity) => {
+                  const duration = analysis.parser.calculateDuration(
+                    activity.startTime,
+                    activity.endTime,
+                  );
+                  return duration === 'unknown'
+                    ? activity.name
+                    : `${activity.name} ${duration}`;
+                })
+                .join(' · ')}`,
+          )}
+        />
+      )}
+    </Box>
+  );
+
+  return (
+    <Box flexDirection="column" paddingX={1} paddingBottom={1}>
+      <Banner version={version} />
+      <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
+        <HeroTile
+          value={analysis.diagnosis ? String(analysis.diagnosis.score) : '—'}
+          label={
+            analysis.diagnosis
+              ? `${analysis.diagnosis.grade} · ${GRADE_LABELS[analysis.diagnosis.grade]}`
+              : 'no score'
+          }
+          color={scoreColor}
+        />
+        <HeroTile
+          value={hasFps ? sessionFps.avg.toFixed(1) : '—'}
+          label="Avg FPS"
+          color="cyan"
+        />
+        <HeroTile
+          value={hasFps ? String(Math.round(sessionFps.p1)) : '—'}
+          label="P1 FPS"
+          color="yellow"
+        />
+        <HeroTile
+          value={hasFps ? String(Math.round(sessionFps.p95)) : '—'}
+          label="P95 FPS"
+          color="cyan"
+        />
+      </Box>
+
+      {layout.twoColumns ? (
+        <Box flexDirection="row">
+          {chartSection}
+          {infoSection}
+        </Box>
+      ) : (
+        <>
+          {chartSection}
+          {infoSection}
+        </>
+      )}
+
+      {analysis.diagnosis &&
+        analysis.diagnosis.tips.map((tip) => (
+          <Text key={tip.text}>
+            {tip.icon} <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
+          </Text>
+        ))}
+
+      <Box marginTop={1}>
+        <Text dimColor>{HELP_LINE}</Text>
+      </Box>
+      {status && (
+        <Box marginTop={1}>
+          <Text color="green">✓ {status}</Text>
+        </Box>
+      )}
+    </Box>
+  );
+}

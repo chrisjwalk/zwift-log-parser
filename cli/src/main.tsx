@@ -14,7 +14,7 @@ import * as path from 'path';
 import { render } from 'ink';
 import React from 'react';
 import { App } from './App.js';
-import { InteractiveApp, type TuiExitReason } from './InteractiveApp.js';
+import { DashboardApp, type TuiExitReason } from './DashboardApp.js';
 import {
   buildJsonOutput,
   defaultJsonPath,
@@ -231,12 +231,12 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  // Interactive: live app; p hands control back to the picker for a re-parse
+  // Interactive: one-screen dashboard; p hands control back to the picker
   let currentLogfile = logfile;
   for (;;) {
     const outcome = await new Promise<TuiExitReason>((resolve) => {
       const instance = render(
-        React.createElement(InteractiveApp, {
+        React.createElement(DashboardApp, {
           logfile: currentLogfile,
           options: tuiOptions,
           version: appVersion,

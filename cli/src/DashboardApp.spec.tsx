@@ -1,0 +1,224 @@
+import React from 'react';
+import { render } from 'ink-testing-library';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import type { ZwiftLogParser } from '@zwift-log-parser/core';
+import { DashboardApp, type TuiExitReason } from './DashboardApp.js';
+
+const defaultMetadata = {
+  gameVersion: '1.0.0',
+  device: 'PC',
+  logTime: '20:54:03 2026-01-07',
+  gpu: 'NVIDIA GeForce RTX 5060',
+  graphicsProfile: 'ultra',
+  resolution: '3840x2160',
+  shadowResolution: '2048x2048',
+};
+const fpsEntries = [
+  { timestamp: '10:00:00', fps: 60, value1: 0, value2: 0, value3: 0 },
+  { timestamp: '10:01:00', fps: 61, value1: 0, value2: 0, value3: 0 },
+];
+const allOptions = { fps: true, routes: true, metadata: true };
+
+describe('DashboardApp', () => {
+  let mockMethods: ZwiftLogParser;
+  let parserFactory: () => ZwiftLogParser;
+  let onExit: ReturnType<typeof vi.fn<(reason: TuiExitReason) => void>>;
+  let onExportReport: ReturnType<typeof vi.fn<(logfile: string) => string>>;
+  let onExportJson: ReturnType<typeof vi.fn<(logfile: string) => string>>;
+
+  beforeEach(() => {
+    mockMethods = {
+      parseFile: vi.fn().mockReturnValue({
+        metadata: defaultMetadata,
+        fps: fpsEntries,
+        routes: [],
+      }),
+      readFile: vi.fn().mockReturnValue('raw log content'),
+      parseWorlds: vi.fn().mockReturnValue([
+        {
+          name: 'Watopia',
+          activities: [
+            { name: 'Figure 8', startTime: '10:00:00', endTime: '10:30:00' },
+          ],
+        },
+      ]),
+      parseFpsPerWorld: vi.fn().mockReturnValue(new Map()),
+      parseDevices: vi
+        .fn()
+        .mockReturnValue([{ name: 'Wahoo KICKR B087', roles: ['Power'] }]),
+      parseNetworkStats: vi
+        .fn()
+        .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
+      calculateFpsStats: vi.fn().mockReturnValue({
+        avg: 62.8,
+        min: 55,
+        max: 65,
+        p1: 43,
+        p95: 65,
+        count: 610,
+      }),
+      downsampleData: vi.fn().mockImplementation((data: number[]) => data),
+      calculateDuration: vi.fn().mockReturnValue('30m 0s'),
+    } as unknown as ZwiftLogParser;
+    parserFactory = () => mockMethods;
+
+    onExit = vi.fn();
+    onExportReport = vi
+      .fn()
+      .mockReturnValue('Report written to /logs/Log-report.html');
+    onExportJson = vi.fn().mockReturnValue('JSON written to /logs/Log.json');
+  });
+
+  const renderApp = (
+    overrides: Partial<Parameters<typeof DashboardApp>[0]> = {},
+  ) =>
+    render(
+      <DashboardApp
+        logfile="fake.log"
+        options={allOptions}
+        version="1.2.3"
+        parserFactory={parserFactory}
+        onExit={onExit}
+        onExportReport={onExportReport}
+        onExportJson={onExportJson}
+        terminalSize={{ width: 120, height: 40 }}
+        {...overrides}
+      />,
+    );
+
+  const tick = (): Promise<void> =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+
+  it('renders the hero tiles with score, avg, P1, and P95', () => {
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Zwift Log Parser v1.2.3');
+    // real diagnoseSession on avg 62.8 / p1 43 / clean network → 86, B
+    expect(frame).toContain('86');
+    expect(frame).toContain('B · Strong');
+    expect(frame).toContain('62.8');
+    expect(frame).toContain('Avg FPS');
+    expect(frame).toContain('43');
+    expect(frame).toContain('P1 FPS');
+    expect(frame).toContain('P95 FPS');
+  });
+
+  it('renders the session FPS chart and its time range', () => {
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('FPS — whole session');
+    expect(frame).toContain('┤'); // asciichart output
+    expect(frame).toContain('10:00:00 — 10:01:00 · 610 samples');
+  });
+
+  it('renders the compact info column', () => {
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Session');
+    expect(frame).toContain('20:54:03 2026-01-07');
+    expect(frame).toContain('NVIDIA GeForce RTX 5060 · ultra');
+    expect(frame).toContain('3840x2160 · 2048x2048');
+    expect(frame).toContain('Network');
+    expect(frame).toContain('TCP 0 · UDP 0');
+    expect(frame).toContain('Devices');
+    expect(frame).toContain('Wahoo KICKR B087');
+    expect(frame).toContain('Worlds');
+    expect(frame).toContain('Watopia — Figure 8 30m 0s');
+  });
+
+  it('shows diagnostic tips in the footer area', () => {
+    (mockMethods.parseNetworkStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        tcpDisconnects: 3,
+        udpTimeouts: 0,
+      },
+    );
+    const { lastFrame } = renderApp();
+    expect(lastFrame()).toContain('3 TCP disconnects');
+  });
+
+  it('renders the help line', () => {
+    const { lastFrame } = renderApp();
+    expect(lastFrame()).toContain('q quit · r report · j JSON · p pick');
+  });
+
+  it('renders placeholders when the log has no FPS entries', () => {
+    (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
+      metadata: defaultMetadata,
+      fps: [],
+      routes: [],
+    });
+    (mockMethods.calculateFpsStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        avg: 0,
+        min: 0,
+        max: 0,
+        p1: 0,
+        p95: 0,
+        count: 0,
+      },
+    );
+    const { lastFrame } = renderApp();
+    expect(lastFrame()).toContain('No FPS entries found');
+    expect(lastFrame()).toContain('no score');
+  });
+
+  it('renders the stacked layout on narrow terminals', () => {
+    const { lastFrame } = renderApp({
+      terminalSize: { width: 60, height: 30 },
+    });
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('FPS — whole session');
+    expect(frame).toContain('Session');
+  });
+
+  it('quits on q', async () => {
+    const { stdin } = renderApp();
+    stdin.write('q');
+    await tick();
+    expect(onExit).toHaveBeenCalledWith('quit');
+  });
+
+  it('quits on escape', async () => {
+    const { stdin } = renderApp();
+    stdin.write('\x1b');
+    await tick();
+    expect(onExit).toHaveBeenCalledWith('quit');
+  });
+
+  it('requests a re-pick on p', async () => {
+    const { stdin } = renderApp();
+    stdin.write('p');
+    await tick();
+    expect(onExit).toHaveBeenCalledWith('repick');
+  });
+
+  it('exports the report on r and shows the status', async () => {
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('r');
+    await tick();
+    expect(onExportReport).toHaveBeenCalledWith('fake.log');
+    expect(lastFrame()).toContain('✓ Report written to /logs/Log-report.html');
+  });
+
+  it('exports JSON on j and shows the status', async () => {
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('j');
+    await tick();
+    expect(onExportJson).toHaveBeenCalledWith('fake.log');
+    expect(lastFrame()).toContain('✓ JSON written to /logs/Log.json');
+  });
+
+  it('renders the error state when parsing fails', () => {
+    (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockImplementation(
+      () => {
+        throw new Error('File not found');
+      },
+    );
+    const { lastFrame } = renderApp();
+    expect(lastFrame()).toContain('Error:');
+    expect(lastFrame()).toContain('File not found');
+  });
+});
