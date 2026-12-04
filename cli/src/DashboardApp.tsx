@@ -247,6 +247,35 @@ export function DashboardApp({
     activeDiagnosis?.tips.length ?? 0,
   );
 
+  // The picker is a modal — nothing else renders while it is open
+  if (pickerOpen) {
+    return (
+      <Box flexDirection="column" paddingX={1} paddingBottom={1}>
+        <Banner version={version} />
+        <Box marginTop={1}>
+          <LogPicker
+            startDir={pickerStartDir}
+            recentLogs={loadRecentLogs(recentLogsPath)}
+            onPick={(picked) => {
+              setFile(picked);
+              saveRecentLog(picked, recentLogsPath);
+              setPickerOpen(false);
+              setStatus(null);
+              setWorldIndex(-1);
+            }}
+            onCancel={() => setPickerOpen(false)}
+            onQuit={onExit}
+          />
+        </Box>
+        {status && (
+          <Box marginTop={1}>
+            <Text color="green">✓ {status}</Text>
+          </Box>
+        )}
+      </Box>
+    );
+  }
+
   const navStrip = (
     <Box marginTop={1}>
       {TABS.map((entry, i) => (
@@ -442,23 +471,6 @@ export function DashboardApp({
         <Text dimColor>
           {file} · {metadata?.logTime ?? ''}
         </Text>
-      )}
-      {pickerOpen && (
-        <Box marginTop={1}>
-          <LogPicker
-            startDir={pickerStartDir}
-            recentLogs={loadRecentLogs(recentLogsPath)}
-            onPick={(picked) => {
-              setFile(picked);
-              saveRecentLog(picked, recentLogsPath);
-              setPickerOpen(false);
-              setStatus(null);
-              setWorldIndex(-1);
-            }}
-            onCancel={() => setPickerOpen(false)}
-            onQuit={onExit}
-          />
-        </Box>
       )}
       {navStrip}
 

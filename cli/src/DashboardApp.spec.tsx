@@ -334,13 +334,13 @@ describe('DashboardApp', () => {
     });
   });
 
-  it('opens without a log: the built-in picker and a placeholder box', () => {
+  it('opens without a log: the picker is a modal — nothing else renders', () => {
     const { lastFrame } = renderApp({ logfile: null });
     const frame = lastFrame() ?? '';
     expect(frame).toContain('Open a Zwift log file');
     expect(frame).toContain('Log.txt');
-    expect(frame).toContain('No log open — press p to open one.');
-    expect(frame).toContain('1. Summary');
+    expect(frame).not.toContain('1. Summary');
+    expect(frame).not.toContain('No log open — press p to open one.');
   });
 
   it('loads the picked file and remembers it as recent', async () => {
@@ -355,12 +355,13 @@ describe('DashboardApp', () => {
     expect(recents).toEqual([join(pickDir, 'Log.txt')]);
   });
 
-  it('p opens the picker over a loaded dashboard', async () => {
+  it('p opens the picker as a modal over a loaded dashboard', async () => {
     const { stdin, lastFrame } = renderApp();
     expect(lastFrame()).not.toContain('Open a Zwift log file');
     stdin.write('p');
     await tick();
     expect(lastFrame()).toContain('Open a Zwift log file');
+    expect(lastFrame()).not.toContain('1. Summary');
   });
 
   it('escape closes the picker when a log is loaded', async () => {
@@ -371,6 +372,7 @@ describe('DashboardApp', () => {
     stdin.write('\x1b');
     await tick();
     expect(lastFrame()).not.toContain('Open a Zwift log file');
+    expect(lastFrame()).toContain('1. Summary');
   });
 
   it('escape dismisses the picker to the empty dashboard when no log is loaded', async () => {
@@ -379,6 +381,7 @@ describe('DashboardApp', () => {
     await tick();
     expect(lastFrame()).not.toContain('Open a Zwift log file');
     expect(lastFrame()).toContain('No log open — press p to open one.');
+    expect(lastFrame()).toContain('1. Summary');
   });
 
   it('quits on q', async () => {
