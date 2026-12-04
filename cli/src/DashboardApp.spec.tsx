@@ -192,7 +192,7 @@ describe('DashboardApp', () => {
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
-      'q quit · 1-4 view · ↑↓ world · p open · r report · j JSON',
+      'q quit · 1-4 view · a-z world · p open · r report · j JSON',
     );
   });
 
@@ -244,20 +244,31 @@ describe('DashboardApp', () => {
       ).mockReturnValue(twoWorlds);
     });
 
-    it('lists the world chips with All selected by default', () => {
+    it('lists the world chips with letters and All selected by default', () => {
       const { lastFrame } = renderApp();
       const frame = lastFrame() ?? '';
-      expect(frame).toContain('All');
-      expect(frame).toContain('1. London');
-      expect(frame).toContain('2. Video');
-      expect(frame).toContain('selects worlds');
+      expect(frame).toContain('a All');
+      expect(frame).toContain('b London');
+      expect(frame).toContain('c Video');
     });
 
-    it('arrows select a world and show its full-width chart', async () => {
+    it('hides the world chips when there is only one world', () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(
+        new Map([
+          ['London', { fps: [60], startTime: '10:00:00', endTime: '10:00:01' }],
+        ]),
+      );
+      const { lastFrame } = renderApp();
+      expect(lastFrame()).not.toContain('a All');
+    });
+
+    it('letters select a world and show its full-width chart', async () => {
       const { stdin, lastFrame } = renderApp();
       expect(lastFrame()).toContain('FPS — whole session');
       expect(lastFrame()).not.toContain('London Avg FPS');
-      stdin.write('\x1b[B'); // down → London
+      stdin.write('b'); // London
       await tick();
       expect(lastFrame()).toContain('📍 London');
       expect(lastFrame()).toContain('esc back');
@@ -265,20 +276,38 @@ describe('DashboardApp', () => {
       expect(lastFrame()).toContain('London Avg FPS');
       expect(lastFrame()).toContain('London P1 FPS');
       expect(lastFrame()).toContain('London · B · Strong');
-      stdin.write('\x1b[B'); // down → Video
+      stdin.write('c'); // Video
       await tick();
       expect(lastFrame()).toContain('📍 Video');
       expect(lastFrame()).toContain('Video Avg FPS');
       expect(lastFrame()).toContain('Video · B · Strong');
-      stdin.write('\x1b[A'); // up → London
+    });
+
+    it('world letters work from any tab and land on the summary', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2'); // Session tab
+      await tick();
+      expect(lastFrame()).toContain('Game Version:');
+      stdin.write('c'); // Video — jumps to summary + drills
+      await tick();
+      expect(lastFrame()).toContain('📍 Video');
+      expect(lastFrame()).not.toContain('Game Version:');
+    });
+
+    it('a returns to the whole session from a drill', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('b');
       await tick();
       expect(lastFrame()).toContain('📍 London');
+      stdin.write('a');
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
     });
 
     it('hides the info column when drilled down (full-width chart)', async () => {
       const { stdin, lastFrame } = renderApp();
       expect(lastFrame()).toContain('Log Date/Time:');
-      stdin.write('\x1b[B');
+      stdin.write('b');
       await tick();
       expect(lastFrame()).toContain('📍 London');
       expect(lastFrame()).not.toContain('Log Date/Time:');
@@ -286,7 +315,7 @@ describe('DashboardApp', () => {
 
     it('escape returns to the whole-session chart', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('\x1b[B');
+      stdin.write('b');
       await tick();
       expect(lastFrame()).toContain('📍 London');
       stdin.write('\x1b');
@@ -294,22 +323,12 @@ describe('DashboardApp', () => {
       expect(lastFrame()).toContain('FPS — whole session');
     });
 
-    it('arrows are ignored outside the summary view', async () => {
-      const { stdin, lastFrame } = renderApp();
-      stdin.write('2');
-      await tick();
-      stdin.write('\x1b[B');
-      await tick();
-      expect(lastFrame()).toContain('Game Version:');
-      expect(lastFrame()).not.toContain('📍 London');
-    });
-
-    it('arrows do nothing when there are no worlds', async () => {
+    it('letters do nothing when there are no worlds', async () => {
       (
         mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
       ).mockReturnValue(new Map());
       const { stdin, lastFrame } = renderApp();
-      stdin.write('\x1b[B');
+      stdin.write('b');
       await tick();
       expect(lastFrame()).toContain('FPS — whole session');
     });

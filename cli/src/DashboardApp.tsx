@@ -115,7 +115,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   );
 }
 
-const HELP_LINE = 'q quit · 1-4 view · ↑↓ world · p open · r report · j JSON';
+const HELP_LINE = 'q quit · 1-4 view · a-z world · p open · r report · j JSON';
 
 export function DashboardApp({
   logfile,
@@ -171,15 +171,21 @@ export function DashboardApp({
         }
         return;
       }
-      if (tab === 'summary' && worlds.length > 0) {
-        if (key.upArrow) {
-          setWorldIndex((i) => Math.max(-1, i - 1));
+      // World letters work from any tab: a = whole session, b-z = worlds.
+      // They always land on the Summary with the selection applied.
+      if (/^[a-z]$/.test(input)) {
+        const letter = input.toLowerCase();
+        if (letter === 'a') {
+          setTab('summary');
+          setWorldIndex(-1);
           return;
         }
-        if (key.downArrow) {
-          setWorldIndex((i) => Math.min(worlds.length - 1, i + 1));
-          return;
+        const index = letter.charCodeAt(0) - 'b'.charCodeAt(0);
+        if (index >= 0 && index < worlds.length) {
+          setTab('summary');
+          setWorldIndex(index);
         }
+        return;
       }
       if (key.escape) {
         if (worldIndex >= 0) setWorldIndex(-1);
@@ -303,7 +309,6 @@ export function DashboardApp({
             <Text dimColor>
               {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
               {sessionFps.count} samples
-              {worlds.length > 1 ? ' · ↑↓ selects worlds' : ''}
             </Text>
           )}
         </>
@@ -503,7 +508,7 @@ export function DashboardApp({
             />
           </Box>
 
-          {worlds.length > 0 && (
+          {worlds.length > 1 && (
             <Box marginBottom={1}>
               <Text bold dimColor>
                 Worlds
@@ -514,7 +519,7 @@ export function DashboardApp({
                   color={worldIndex === -1 ? 'magenta' : undefined}
                   bold={worldIndex === -1}
                 >
-                  All
+                  a All
                 </Text>
               </Text>
               {worlds.map(([worldName], i) => (
@@ -524,7 +529,7 @@ export function DashboardApp({
                     color={i === worldIndex ? 'magenta' : undefined}
                     bold={i === worldIndex}
                   >
-                    {i + 1}. {worldName}
+                    {String.fromCharCode(97 + i + 1)} {worldName}
                   </Text>
                 </Text>
               ))}
