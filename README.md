@@ -102,8 +102,31 @@ Options:
   --json             Output results as JSON instead of formatted display
   --report [path]    Generate a standalone HTML report (pass a directory to
                      compare every log in it)
+  --static           Render the TUI once and exit (for scripts and CI)
   -h, --help         Display help information
 ```
+
+### Interactive TUI
+
+On a terminal, the default is an interactive app. Keyboard controls:
+
+| Key             | Action                                                                     |
+| --------------- | -------------------------------------------------------------------------- |
+| `↑` `↓`         | Move between panels (scrolls the FPS charts when the FPS panel is focused) |
+| `←` `→` / `Tab` | Move between panels                                                        |
+| `1-9`           | Jump to a panel                                                            |
+| `r`             | Export the HTML report next to the log                                     |
+| `j`             | Write the JSON output to `<log>.json`                                      |
+| `p`             | Pick a different log file and re-parse                                     |
+| `q` / `Esc`     | Quit                                                                       |
+
+Static mode (render once, exit) is used automatically when output is piped
+or in CI, and can be forced with `--static` or `ZLP_TUI=static`; use
+`ZLP_TUI=interactive` to force interactive mode.
+
+The file picker is a fuzzy search over your logs directory
+(`~/Documents/Zwift/Logs` when it exists) with dates and sizes shown;
+recently picked logs are remembered in `~/.config/zwift-log-parser/`.
 
 ### Examples
 

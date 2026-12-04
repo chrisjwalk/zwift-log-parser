@@ -8,7 +8,10 @@ import { FpsPanel, type WorldFpsData } from './FpsPanel.js';
 describe('FpsPanel', () => {
   const parser = new ZwiftLogParser();
 
-  const originalColumns = Object.getOwnPropertyDescriptor(process.stdout, 'columns');
+  const originalColumns = Object.getOwnPropertyDescriptor(
+    process.stdout,
+    'columns',
+  );
 
   beforeEach(() => {
     Object.defineProperty(process.stdout, 'columns', {
@@ -34,7 +37,12 @@ describe('FpsPanel', () => {
 
   it('shows empty state when there are no FPS entries', () => {
     const { lastFrame } = render(
-      <FpsPanel entries={[]} worlds={[]} worldFpsMap={new Map()} parser={parser} />,
+      <FpsPanel
+        entries={[]}
+        worlds={[]}
+        worldFpsMap={new Map()}
+        parser={parser}
+      />,
     );
     expect(lastFrame()).toContain('No FPS entries found');
   });
@@ -43,11 +51,23 @@ describe('FpsPanel', () => {
     const entries = makeFpsEntries(10);
     const worlds: WorldSession[] = [{ name: 'Watopia', activities: [] }];
     const worldFpsMap = new Map<string, WorldFpsData>([
-      ['Watopia', { fps: entries.map((e) => e.fps), startTime: '10:00:00', endTime: '10:00:09' }],
+      [
+        'Watopia',
+        {
+          fps: entries.map((e) => e.fps),
+          startTime: '10:00:00',
+          endTime: '10:00:09',
+        },
+      ],
     ]);
 
     const { lastFrame } = render(
-      <FpsPanel entries={entries} worlds={worlds} worldFpsMap={worldFpsMap} parser={parser} />,
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+      />,
     );
     const frame = lastFrame()!;
     expect(frame).toContain('Watopia');
@@ -62,10 +82,17 @@ describe('FpsPanel', () => {
   it('shows duration as "unknown" when startTime/endTime are absent', () => {
     const entries = makeFpsEntries(3);
     const worlds: WorldSession[] = [{ name: 'Watopia', activities: [] }];
-    const worldFpsMap = new Map<string, WorldFpsData>([['Watopia', { fps: [60, 60, 60] }]]);
+    const worldFpsMap = new Map<string, WorldFpsData>([
+      ['Watopia', { fps: [60, 60, 60] }],
+    ]);
 
     const { lastFrame } = render(
-      <FpsPanel entries={entries} worlds={worlds} worldFpsMap={worldFpsMap} parser={parser} />,
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+      />,
     );
     expect(lastFrame()).toContain('unknown');
   });
@@ -75,7 +102,12 @@ describe('FpsPanel', () => {
     const worlds: WorldSession[] = [{ name: 'London', activities: [] }];
 
     const { lastFrame } = render(
-      <FpsPanel entries={entries} worlds={worlds} worldFpsMap={new Map()} parser={parser} />,
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={new Map()}
+        parser={parser}
+      />,
     );
     expect(lastFrame()).toContain('London — No FPS data available');
   });
@@ -83,10 +115,17 @@ describe('FpsPanel', () => {
   it('shows "No FPS data available" for a world with an empty fps array', () => {
     const entries = makeFpsEntries(1);
     const worlds: WorldSession[] = [{ name: 'Watopia', activities: [] }];
-    const worldFpsMap = new Map<string, WorldFpsData>([['Watopia', { fps: [] }]]);
+    const worldFpsMap = new Map<string, WorldFpsData>([
+      ['Watopia', { fps: [] }],
+    ]);
 
     const { lastFrame } = render(
-      <FpsPanel entries={entries} worlds={worlds} worldFpsMap={worldFpsMap} parser={parser} />,
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+      />,
     );
     expect(lastFrame()).toContain('Watopia — No FPS data available');
   });
@@ -98,12 +137,23 @@ describe('FpsPanel', () => {
       { name: 'London', activities: [] },
     ];
     const worldFpsMap = new Map<string, WorldFpsData>([
-      ['Watopia', { fps: [60, 60, 60], startTime: '10:00:00', endTime: '10:00:02' }],
-      ['London', { fps: [55, 58, 60], startTime: '10:00:03', endTime: '10:00:05' }],
+      [
+        'Watopia',
+        { fps: [60, 60, 60], startTime: '10:00:00', endTime: '10:00:02' },
+      ],
+      [
+        'London',
+        { fps: [55, 58, 60], startTime: '10:00:03', endTime: '10:00:05' },
+      ],
     ]);
 
     const { lastFrame } = render(
-      <FpsPanel entries={entries} worlds={worlds} worldFpsMap={worldFpsMap} parser={parser} />,
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+      />,
     );
     expect(lastFrame()).toContain('Overall FPS');
   });
@@ -112,11 +162,19 @@ describe('FpsPanel', () => {
     const entries = makeFpsEntries(5);
     const worlds: WorldSession[] = [{ name: 'Watopia', activities: [] }];
     const worldFpsMap = new Map<string, WorldFpsData>([
-      ['Watopia', { fps: [60, 60, 60], startTime: '10:00:00', endTime: '10:00:02' }],
+      [
+        'Watopia',
+        { fps: [60, 60, 60], startTime: '10:00:00', endTime: '10:00:02' },
+      ],
     ]);
 
     const { lastFrame } = render(
-      <FpsPanel entries={entries} worlds={worlds} worldFpsMap={worldFpsMap} parser={parser} />,
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+      />,
     );
     expect(lastFrame()).not.toContain('Overall FPS');
   });
@@ -125,12 +183,109 @@ describe('FpsPanel', () => {
     const entries = makeFpsEntries(3);
     const worlds: WorldSession[] = [{ name: 'Watopia', activities: [] }];
     const worldFpsMap = new Map<string, WorldFpsData>([
-      ['Watopia', { fps: [60, 60, 60], startTime: '10:00:00', endTime: '10:00:02' }],
+      [
+        'Watopia',
+        { fps: [60, 60, 60], startTime: '10:00:00', endTime: '10:00:02' },
+      ],
     ]);
 
     const { lastFrame } = render(
-      <FpsPanel entries={entries} worlds={worlds} worldFpsMap={worldFpsMap} parser={parser} />,
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+      />,
     );
     expect(lastFrame()).toContain('FPS Analysis');
+  });
+
+  const scrollable = () => {
+    const entries = makeFpsEntries(20);
+    const worlds: WorldSession[] = [{ name: 'Watopia', activities: [] }];
+    const worldFpsMap = new Map<string, WorldFpsData>([
+      [
+        'Watopia',
+        {
+          fps: entries.map((e) => e.fps),
+          startTime: '10:00:00',
+          endTime: '10:00:19',
+        },
+      ],
+    ]);
+    return { entries, worlds, worldFpsMap };
+  };
+
+  it('shows the full chart without scroll props', () => {
+    const { entries, worlds, worldFpsMap } = scrollable();
+    const { lastFrame } = render(
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+      />,
+    );
+    expect(lastFrame()).not.toContain('more rows');
+  });
+
+  it('slices the per-world chart to the scroll window with an indicator', () => {
+    const { entries, worlds, worldFpsMap } = scrollable();
+    const { lastFrame } = render(
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+        scrollOffset={0}
+        scrollWindow={8}
+      />,
+    );
+    expect(lastFrame()).toContain('8 more rows · ↓ to scroll');
+  });
+
+  it('counts down the remaining rows as the chart scrolls', () => {
+    const { entries, worlds, worldFpsMap } = scrollable();
+    const { lastFrame } = render(
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+        scrollOffset={7}
+        scrollWindow={8}
+      />,
+    );
+    expect(lastFrame()).toContain('1 more rows · ↓ to scroll');
+  });
+
+  it('shows the bottom of the chart when fully scrolled, without the indicator', () => {
+    const { entries, worlds, worldFpsMap } = scrollable();
+    const { lastFrame } = render(
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+        scrollOffset={8}
+        scrollWindow={8}
+      />,
+    );
+    expect(lastFrame()).not.toContain('more rows');
+  });
+
+  it('clamps an oversized scroll offset to the last visible row', () => {
+    const { entries, worlds, worldFpsMap } = scrollable();
+    const { lastFrame } = render(
+      <FpsPanel
+        entries={entries}
+        worlds={worlds}
+        worldFpsMap={worldFpsMap}
+        parser={parser}
+        scrollOffset={100}
+        scrollWindow={8}
+      />,
+    );
+    expect(lastFrame()).not.toContain('more rows');
   });
 });

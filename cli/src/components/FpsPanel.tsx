@@ -1,7 +1,12 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import * as asciichart from 'asciichart';
-import type { FPSEntry, FpsStats, WorldSession, ZwiftLogParser } from '@zwift-log-parser/core';
+import type {
+  FPSEntry,
+  FpsStats,
+  WorldSession,
+  ZwiftLogParser,
+} from '@zwift-log-parser/core';
 import { Section } from './Section.js';
 
 export interface WorldFpsData {
@@ -15,7 +20,14 @@ interface FpsPanelProps {
   worlds: WorldSession[];
   worldFpsMap: Map<string, WorldFpsData>;
   parser: ZwiftLogParser;
+  /** First visible row of each per-world chart (interactive scrolling). */
+  scrollOffset?: number;
+  /** Max rows shown per per-world chart; omitted = full chart. */
+  scrollWindow?: number;
 }
+
+/** Rows of each per-world chart visible in interactive mode. */
+export const FPS_SCROLL_WINDOW = 8;
 
 interface StatsRowProps {
   stats: FpsStats;
@@ -37,12 +49,20 @@ function StatsRow({ stats, duration }: StatsRowProps) {
       {' | '}Avg: <Text color="green">{stats.avg.toFixed(1)}</Text>
       {' | '}P95: <Text color="cyan">{Math.round(stats.p95)}</Text>
       {' | '}Max: <Text color="green">{Math.round(stats.max)}</Text>
-      {' | '}<Text dimColor>{stats.count} samples</Text>
+      {' | '}
+      <Text dimColor>{stats.count} samples</Text>
     </Text>
   );
 }
 
-export function FpsPanel({ entries, worlds, worldFpsMap, parser }: FpsPanelProps) {
+export function FpsPanel({
+  entries,
+  worlds,
+  worldFpsMap,
+  parser,
+  scrollOffset = 0,
+  scrollWindow,
+}: FpsPanelProps) {
   if (entries.length === 0) {
     return (
       <Box marginTop={1}>
@@ -56,11 +76,14 @@ export function FpsPanel({ entries, worlds, worldFpsMap, parser }: FpsPanelProps
   const fpsValues = entries.map((e) => e.fps);
   const fpsStats = parser.calculateFpsStats(fpsValues);
 
-  const overallChart = asciichart.plot([parser.downsampleData(fpsValues, graphWidth)], {
-    height: 20,
-    min: Math.floor(fpsStats.min) - 5,
-    max: Math.ceil(fpsStats.max) + 5,
-  });
+  const overallChart = asciichart.plot(
+    [parser.downsampleData(fpsValues, graphWidth)],
+    {
+      height: 20,
+      min: Math.floor(fpsStats.min) - 5,
+      max: Math.ceil(fpsStats.max) + 5,
+    },
+  );
 
   // Build ordered union of world names: worlds first, then any worldFpsMap keys not already present
   const worldNames = [
@@ -98,12 +121,26 @@ export function FpsPanel({ entries, worlds, worldFpsMap, parser }: FpsPanelProps
         }
 
         const stats = parser.calculateFpsStats(data.fps);
-        const chart = asciichart.plot([parser.downsampleData(data.fps, graphWidth)], {
-          height: 15,
-          min: Math.floor(stats.min) - 5,
-          max: Math.ceil(stats.max) + 5,
-        });
+        const chart = asciichart.plot(
+          [parser.downsampleData(data.fps, graphWidth)],
+          {
+            height: 15,
+            min: Math.floor(stats.min) - 5,
+            max: Math.ceil(stats.max) + 5,
+          },
+        );
         const duration = parser.calculateDuration(data.startTime, data.endTime);
+
+        const chartRows = chart.split('\n');
+        const maxOffset = Math.max(
+          0,
+          chartRows.length - (scrollWindow ?? chartRows.length),
+        );
+        const offset = Math.min(scrollOffset, maxOffset);
+        const visibleRows = scrollWindow
+          ? chartRows.slice(offset, offset + scrollWindow)
+          : chartRows;
+        const belowRows = chartRows.length - (offset + visibleRows.length);
 
         return (
           <Box key={worldName} flexDirection="column" marginTop={1}>
@@ -111,8 +148,11 @@ export function FpsPanel({ entries, worlds, worldFpsMap, parser }: FpsPanelProps
               {'  '}📍 {worldName}
             </Text>
             <Box marginTop={1}>
-              <Text color="blue">{chart}</Text>
+              <Text color="blue">{visibleRows.join('\n')}</Text>
             </Box>
+            {belowRows > 0 && (
+              <Text dimColor>{belowRows} more rows · ↓ to scroll</Text>
+            )}
             <Box marginTop={1} marginBottom={1}>
               <StatsRow stats={stats} duration={duration} />
             </Box>

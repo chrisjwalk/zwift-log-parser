@@ -1,12 +1,13 @@
 import React, { useEffect } from 'react';
 import { Box, Text, useApp } from 'ink';
-import { ZwiftLogParser, diagnoseSession } from '@zwift-log-parser/core';
+import { ZwiftLogParser } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
 import { MetadataPanel } from './components/MetadataPanel.js';
 import { DevicesPanel } from './components/DevicesPanel.js';
 import { WorldsPanel } from './components/WorldsPanel.js';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel.js';
-import { FpsPanel, type WorldFpsData } from './components/FpsPanel.js';
+import { FpsPanel } from './components/FpsPanel.js';
+import { useLogAnalysis } from './use-log-analysis.js';
 
 export interface AppOptions {
   fps: boolean;
@@ -21,6 +22,10 @@ interface AppProps {
   parserFactory?: () => ZwiftLogParser;
 }
 
+/**
+ * Static renderer: one render, then exit. Byte-stable for scripts and CI —
+ * the interactive experience lives in InteractiveApp.
+ */
 export function App({
   logfile,
   options,
@@ -28,60 +33,24 @@ export function App({
   parserFactory = () => new ZwiftLogParser(),
 }: AppProps) {
   const { exit } = useApp();
-
-  let error: string | null = null;
-  let content: ReturnType<ZwiftLogParser['parseFile']> | null = null;
-  let worlds: ReturnType<ZwiftLogParser['parseWorlds']> = [];
-  let worldFpsMap = new Map<string, WorldFpsData>();
-  let devices: ReturnType<ZwiftLogParser['parseDevices']> = [];
-  let networkStats: ReturnType<ZwiftLogParser['parseNetworkStats']> | undefined;
-  const parser = parserFactory();
-
-  try {
-    content = parser.parseFile(logfile);
-    const rawContent = parser.readFile(logfile);
-    worlds = parser.parseWorlds(rawContent, content.routes);
-    devices = parser.parseDevices(rawContent);
-    networkStats = parser.parseNetworkStats(rawContent);
-    if (options.fps) worldFpsMap = parser.parseFpsPerWorld(rawContent);
-  } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
-  }
+  const analysis = useLogAnalysis(logfile, options, parserFactory);
 
   useEffect(() => {
     exit();
   }, [exit]);
 
-  if (error) {
+  if (analysis.error) {
     return (
       <Box>
         <Text color="red" bold>
           Error:{' '}
         </Text>
-        <Text color="red">{error}</Text>
+        <Text color="red">{analysis.error}</Text>
       </Box>
     );
   }
 
-  if (!content) return null;
-  const { metadata, fps: entries, routes } = content;
-
-  const sessionDuration =
-    entries.length > 0
-      ? parser.calculateDuration(
-          entries[0].timestamp,
-          entries[entries.length - 1].timestamp,
-        )
-      : undefined;
-
-  const diagnosis =
-    entries.length > 0
-      ? diagnoseSession({
-          fps: parser.calculateFpsStats(entries.map((entry) => entry.fps)),
-          metadata,
-          networkStats,
-        })
-      : undefined;
+  const { metadata, fps: entries, routes } = analysis.content;
 
   return (
     <Box flexDirection="column" paddingBottom={1}>
@@ -89,24 +58,32 @@ export function App({
       {options.metadata && (
         <MetadataPanel
           metadata={metadata}
-          duration={sessionDuration}
-          networkStats={networkStats}
+          duration={analysis.sessionDuration}
+          networkStats={analysis.networkStats}
         />
       )}
-      {diagnosis && <DiagnosticsPanel diagnosis={diagnosis} />}
-      {devices.length > 0 && <DevicesPanel devices={devices} />}
-      {options.routes && worlds.length > 0 && <WorldsPanel worlds={worlds} />}
+      {analysis.diagnosis && (
+        <DiagnosticsPanel diagnosis={analysis.diagnosis} />
+      )}
+      {analysis.devices.length > 0 && (
+        <DevicesPanel devices={analysis.devices} />
+      )}
+      {options.routes && analysis.worlds.length > 0 && (
+        <WorldsPanel worlds={analysis.worlds} />
+      )}
       {options.fps && (
         <FpsPanel
           entries={entries}
-          worlds={worlds}
-          worldFpsMap={worldFpsMap}
-          parser={parser}
+          worlds={analysis.worlds}
+          worldFpsMap={analysis.worldFpsMap}
+          parser={analysis.parser}
         />
       )}
-      {options.routes && routes.length === 0 && worlds.length === 0 && (
-        <Text color="yellow">No route/world data found in log file.</Text>
-      )}
+      {options.routes &&
+        routes.length === 0 &&
+        analysis.worlds.length === 0 && (
+          <Text color="yellow">No route/world data found in log file.</Text>
+        )}
     </Box>
   );
 }
