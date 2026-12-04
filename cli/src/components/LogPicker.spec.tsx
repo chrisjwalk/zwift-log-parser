@@ -1,0 +1,133 @@
+import React from 'react';
+import { render } from 'ink-testing-library';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LogPicker } from './LogPicker.js';
+
+describe('LogPicker', () => {
+  let dir: string;
+  let onPick: ReturnType<typeof vi.fn>;
+  let onCancel: ReturnType<typeof vi.fn>;
+  let onQuit: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'zlp-picker-'));
+    writeFileSync(join(dir, 'Log.txt'), 'content');
+    writeFileSync(join(dir, 'Log (old 1).txt'), 'content');
+    utimesSync(
+      join(dir, 'Log.txt'),
+      new Date('2026-01-10T18:14:38'),
+      new Date('2026-01-10T18:14:38'),
+    );
+    utimesSync(
+      join(dir, 'Log (old 1).txt'),
+      new Date('2026-01-08T21:09:07'),
+      new Date('2026-01-08T21:09:07'),
+    );
+    onPick = vi.fn();
+    onCancel = vi.fn();
+    onQuit = vi.fn();
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const renderPicker = (
+    overrides: Partial<Parameters<typeof LogPicker>[0]> = {},
+  ) =>
+    render(
+      <LogPicker
+        startDir={dir}
+        onPick={onPick}
+        onCancel={onCancel}
+        onQuit={onQuit}
+        {...overrides}
+      />,
+    );
+
+  const tick = (): Promise<void> =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+
+  it('lists the directory files newest first with dates and sizes', () => {
+    const { lastFrame } = renderPicker();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Open a Zwift log file');
+    expect(frame).toContain('Log.txt');
+    expect(frame).toContain('Log (old 1).txt');
+    expect(frame).toContain('2026-01-10 18:14');
+    expect(frame.indexOf('Log.txt')).toBeLessThan(
+      frame.indexOf('Log (old 1).txt'),
+    );
+  });
+
+  it('pins recent logs from other directories', () => {
+    const { lastFrame } = renderPicker({
+      recentLogs: [join(dir, '..', 'other', 'session.log')],
+    });
+    expect(lastFrame()).toContain('session.log');
+    expect(lastFrame()).toContain('recent');
+  });
+
+  it('filters as the user types', async () => {
+    const { stdin, lastFrame } = renderPicker();
+    stdin.write('o');
+    await tick();
+    stdin.write('l');
+    await tick();
+    stdin.write('d');
+    await tick();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Log (old 1).txt');
+    expect(frame).not.toContain('Log.txt\n');
+  });
+
+  it('opens the highlighted choice on enter', async () => {
+    const { stdin } = renderPicker();
+    stdin.write('\r');
+    await tick();
+    expect(onPick).toHaveBeenCalledWith(join(dir, 'Log.txt'));
+  });
+
+  it('moves the selection with arrows', async () => {
+    const { stdin, lastFrame } = renderPicker();
+    stdin.write('\x1b[B'); // down
+    await tick();
+    expect(lastFrame()).toContain('▶ Log (old 1).txt');
+    stdin.write('\x1b[A'); // up
+    await tick();
+    expect(lastFrame()).toContain('▶ Log.txt');
+    stdin.write('\r');
+    await tick();
+    expect(onPick).toHaveBeenCalledWith(join(dir, 'Log.txt'));
+  });
+
+  it('opens a typed path when nothing matches it', async () => {
+    const { stdin } = renderPicker();
+    for (const char of '/tmp/custom.log') {
+      stdin.write(char);
+      await tick();
+    }
+    stdin.write('\r');
+    await tick();
+    expect(onPick).toHaveBeenCalledWith('/tmp/custom.log');
+  });
+
+  it('cancels on escape', async () => {
+    const { stdin } = renderPicker();
+    stdin.write('\x1b');
+    await tick();
+    expect(onCancel).toHaveBeenCalled();
+  });
+
+  it('quits on q', async () => {
+    const { stdin } = renderPicker();
+    stdin.write('q');
+    await tick();
+    expect(onQuit).toHaveBeenCalled();
+  });
+});

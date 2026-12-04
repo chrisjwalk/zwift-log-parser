@@ -1,8 +1,11 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZwiftLogParser } from '@zwift-log-parser/core';
-import { DashboardApp, type TuiExitReason } from './DashboardApp.js';
+import { DashboardApp } from './DashboardApp.js';
 
 const defaultMetadata = {
   gameVersion: '1.0.0',
@@ -22,9 +25,11 @@ const allOptions = { fps: true, routes: true, metadata: true };
 describe('DashboardApp', () => {
   let mockMethods: ZwiftLogParser;
   let parserFactory: () => ZwiftLogParser;
-  let onExit: ReturnType<typeof vi.fn<(reason: TuiExitReason) => void>>;
+  let onExit: ReturnType<typeof vi.fn>;
   let onExportReport: ReturnType<typeof vi.fn<(logfile: string) => string>>;
   let onExportJson: ReturnType<typeof vi.fn<(logfile: string) => string>>;
+  let recentFile: string;
+  let pickDir: string;
 
   beforeEach(() => {
     mockMethods = {
@@ -67,6 +72,16 @@ describe('DashboardApp', () => {
       .fn()
       .mockReturnValue('Report written to /logs/Log-report.html');
     onExportJson = vi.fn().mockReturnValue('JSON written to /logs/Log.json');
+
+    const tmp = mkdtempSync(join(tmpdir(), 'zlp-dash-'));
+    recentFile = join(tmp, 'recent.json');
+    pickDir = mkdtempSync(join(tmpdir(), 'zlp-pickdir-'));
+    writeFileSync(join(pickDir, 'Log.txt'), 'content');
+  });
+
+  afterEach(() => {
+    rmSync(join(recentFile, '..'), { recursive: true, force: true });
+    rmSync(pickDir, { recursive: true, force: true });
   });
 
   const renderApp = (
@@ -82,6 +97,8 @@ describe('DashboardApp', () => {
         onExportReport={onExportReport}
         onExportJson={onExportJson}
         terminalSize={{ width: 120, height: 40 }}
+        pickerStartDir={pickDir}
+        recentLogsPath={recentFile}
         {...overrides}
       />,
     );
@@ -141,7 +158,114 @@ describe('DashboardApp', () => {
 
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
-    expect(lastFrame()).toContain('q quit · r report · j JSON · p pick');
+    expect(lastFrame()).toContain('q quit · r report · j JSON · p open');
+  });
+
+  it('opens without a log: placeholder tiles and the built-in picker', () => {
+    const { lastFrame } = renderApp({ logfile: null });
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Open a Zwift log file');
+    expect(frame).toContain('Log.txt');
+    expect(frame).toContain('no score');
+    expect(frame).toContain('No log open — press p to open one.');
+    expect(frame).toContain('Open a log file to see its details.');
+  });
+
+  it('loads the picked file and remembers it as recent', async () => {
+    const { stdin, lastFrame } = renderApp({ logfile: null });
+    stdin.write('\r'); // enter on the first (only) choice
+    await tick();
+    expect(lastFrame()).toContain('Session');
+    expect(lastFrame()).toContain('20:54:03 2026-01-07');
+    expect(mockMethods.parseFile).toHaveBeenCalledWith(
+      join(pickDir, 'Log.txt'),
+    );
+    const recents = JSON.parse(readFileSync(recentFile, 'utf-8'));
+    expect(recents).toEqual([join(pickDir, 'Log.txt')]);
+  });
+
+  it('p opens the picker over a loaded dashboard', async () => {
+    const { stdin, lastFrame } = renderApp();
+    expect(lastFrame()).not.toContain('Open a Zwift log file');
+    stdin.write('p');
+    await tick();
+    expect(lastFrame()).toContain('Open a Zwift log file');
+  });
+
+  it('escape closes the picker when a log is loaded', async () => {
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('p');
+    await tick();
+    expect(lastFrame()).toContain('Open a Zwift log file');
+    stdin.write('\x1b');
+    await tick();
+    expect(lastFrame()).not.toContain('Open a Zwift log file');
+  });
+
+  it('escape dismisses the picker to the empty dashboard when no log is loaded', async () => {
+    const { stdin, lastFrame } = renderApp({ logfile: null });
+    stdin.write('\x1b');
+    await tick();
+    expect(lastFrame()).not.toContain('Open a Zwift log file');
+    expect(lastFrame()).toContain('No log open — press p to open one.');
+  });
+
+  it('quits on q', async () => {
+    const { stdin } = renderApp();
+    stdin.write('q');
+    await tick();
+    expect(onExit).toHaveBeenCalled();
+  });
+
+  it('quits on q while the picker is open', async () => {
+    const { stdin } = renderApp({ logfile: null });
+    stdin.write('q');
+    await tick();
+    expect(onExit).toHaveBeenCalled();
+  });
+
+  it('does not quit on a stray escape byte', async () => {
+    // real terminals can inject ESC during the raw-mode handshake
+    const { stdin } = renderApp();
+    stdin.write('\x1b');
+    await tick();
+    expect(onExit).not.toHaveBeenCalled();
+    stdin.write('q');
+    await tick();
+    expect(onExit).toHaveBeenCalled();
+  });
+
+  it('does not fire actions for alt-combos (ESC-prefixed keys)', async () => {
+    const { stdin } = renderApp();
+    stdin.write('\x1bq'); // Alt+q
+    await tick();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('exports the report on r and shows the status', async () => {
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('r');
+    await tick();
+    expect(onExportReport).toHaveBeenCalledWith('fake.log');
+    expect(lastFrame()).toContain('✓ Report written to /logs/Log-report.html');
+  });
+
+  it('exports JSON on j and shows the status', async () => {
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('j');
+    await tick();
+    expect(onExportJson).toHaveBeenCalledWith('fake.log');
+    expect(lastFrame()).toContain('✓ JSON written to /logs/Log.json');
+  });
+
+  it('asks to open a log before exporting when none is loaded', async () => {
+    const { stdin, lastFrame } = renderApp({ logfile: null });
+    stdin.write('\x1b'); // dismiss the picker to the empty dashboard
+    await tick();
+    stdin.write('r');
+    await tick();
+    expect(onExportReport).not.toHaveBeenCalled();
+    expect(lastFrame()).toContain('Open a log file first (p)');
   });
 
   it('renders placeholders when the log has no FPS entries', () => {
@@ -172,54 +296,6 @@ describe('DashboardApp', () => {
     const frame = lastFrame() ?? '';
     expect(frame).toContain('FPS — whole session');
     expect(frame).toContain('Session');
-  });
-
-  it('quits on q', async () => {
-    const { stdin } = renderApp();
-    stdin.write('q');
-    await tick();
-    expect(onExit).toHaveBeenCalledWith('quit');
-  });
-
-  it('does not quit on a stray escape byte', async () => {
-    // real terminals can inject ESC during the raw-mode handshake
-    const { stdin } = renderApp();
-    stdin.write('\x1b');
-    await tick();
-    expect(onExit).not.toHaveBeenCalled();
-    stdin.write('q');
-    await tick();
-    expect(onExit).toHaveBeenCalledWith('quit');
-  });
-
-  it('does not fire actions for alt-combos (ESC-prefixed keys)', async () => {
-    const { stdin } = renderApp();
-    stdin.write('\x1bq'); // Alt+q
-    await tick();
-    expect(onExit).not.toHaveBeenCalled();
-  });
-
-  it('requests a re-pick on p', async () => {
-    const { stdin } = renderApp();
-    stdin.write('p');
-    await tick();
-    expect(onExit).toHaveBeenCalledWith('repick');
-  });
-
-  it('exports the report on r and shows the status', async () => {
-    const { stdin, lastFrame } = renderApp();
-    stdin.write('r');
-    await tick();
-    expect(onExportReport).toHaveBeenCalledWith('fake.log');
-    expect(lastFrame()).toContain('✓ Report written to /logs/Log-report.html');
-  });
-
-  it('exports JSON on j and shows the status', async () => {
-    const { stdin, lastFrame } = renderApp();
-    stdin.write('j');
-    await tick();
-    expect(onExportJson).toHaveBeenCalledWith('fake.log');
-    expect(lastFrame()).toContain('✓ JSON written to /logs/Log.json');
   });
 
   it('renders the error state when parsing fails', () => {

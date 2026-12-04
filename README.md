@@ -111,23 +111,23 @@ Options:
 On a terminal, the default is a one-screen dashboard sized to fit the
 terminal — hero tiles (performance score, avg/P1/P95 FPS), the whole-session
 FPS chart, and compact session/network/device/world sections, side by side
-on wide terminals. Keys are actions only:
+on wide terminals. Run it with no arguments and it opens straight into the
+built-in picker (type to filter, `↑↓` + `Enter` to open, `Esc` to dismiss);
+recently opened logs are pinned first and remembered in
+`~/.config/zwift-log-parser/`. Keys are actions only:
 
 | Key | Action                                 |
 | --- | -------------------------------------- |
+| `p` | Open a log file (built-in picker)      |
 | `r` | Export the HTML report next to the log |
 | `j` | Write the JSON output to `<log>.json`  |
-| `p` | Pick a different log file and re-parse |
 | `q` | Quit                                   |
 
 Static mode (the full vertical detail view, render once and exit) is used
 automatically when output is piped or in CI, and can be forced with
 `--static` or `ZLP_TUI=static`; use `ZLP_TUI=interactive` to force the
-dashboard.
-
-The file picker is a fuzzy search over your logs directory
-(`~/Documents/Zwift/Logs` when it exists) with dates and sizes shown;
-recently picked logs are remembered in `~/.config/zwift-log-parser/`.
+dashboard. `--json`, `--report`, and `--static` require an explicit
+logfile — only the interactive dashboard picks for you.
 
 ### Examples
 

@@ -1,9 +1,6 @@
 import {
   ZwiftLogParser,
   generateComparisonReportHtml,
-  loadRecentLogs,
-  pickFile,
-  saveRecentLog,
   summarizeLog,
 } from '@zwift-log-parser/core';
 import type { ComparisonSession } from '@zwift-log-parser/core';
@@ -14,7 +11,7 @@ import * as path from 'path';
 import { render } from 'ink';
 import React from 'react';
 import { App } from './App.js';
-import { DashboardApp, type TuiExitReason } from './DashboardApp.js';
+import { DashboardApp } from './DashboardApp.js';
 import {
   buildJsonOutput,
   defaultJsonPath,
@@ -28,12 +25,6 @@ import { resolveTuiMode } from './tui-mode.js';
 // Baked in at build time by scripts/build.ts and scripts/compile.ts —
 // a compiled single-file binary has no package.json to read at runtime
 declare const __ZLP_VERSION__: string | undefined;
-
-const PICKER_OPTIONS = {
-  message: 'Select a Zwift log file',
-  fileExtensions: ['.log', '.txt'],
-  defaultPath: './logs/Log.txt',
-};
 
 const main = async (): Promise<void> => {
   let appVersion = __ZLP_VERSION__ ?? 'dev';
@@ -90,7 +81,7 @@ const main = async (): Promise<void> => {
     routes: options.routes,
     metadata: options.metadata,
   };
-  let logfile = program.args[0];
+  const logfile = program.args[0];
   const explicitReportPath =
     typeof options.report === 'string' ? options.report : undefined;
   const reportTarget = explicitReportPath ?? logfile;
@@ -99,22 +90,28 @@ const main = async (): Promise<void> => {
     fs.existsSync(reportTarget) &&
     fs.statSync(reportTarget).isDirectory();
 
-  if (!logfile && !reportTargetIsDirectory) {
-    const selectedFile = await pickFile({
-      ...PICKER_OPTIONS,
-      recentLogs: loadRecentLogs(),
-    });
+  const mode = resolveTuiMode({
+    env: process.env,
+    stdoutIsTTY: Boolean(process.stdout.isTTY),
+    staticFlag: options.static,
+  });
 
-    if (!selectedFile) {
-      console.log(chalk.yellow('\nOperation cancelled.'));
-      process.exit(0);
-    }
-
-    saveRecentLog(selectedFile);
-    logfile = selectedFile;
+  // Only the interactive dashboard can open without a log file — it has a
+  // built-in picker. Every other mode needs an explicit path.
+  if (!logfile && !reportTargetIsDirectory && mode !== 'interactive') {
+    console.error(
+      chalk.red.bold('✗ Error: ') +
+        chalk.red('A log file is required for this mode.'),
+    );
+    console.error(
+      chalk.yellow(
+        '\n💡 Tip: run zwift-log-parser with no arguments — the dashboard opens\n   with a built-in picker.\n',
+      ),
+    );
+    process.exit(1);
   }
 
-  if (!reportTargetIsDirectory && !fs.existsSync(logfile)) {
+  if (logfile && !reportTargetIsDirectory && !fs.existsSync(logfile)) {
     console.error(
       chalk.red.bold('✗ Error: ') + chalk.red(`File not found: ${logfile}`),
     );
@@ -212,13 +209,8 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  // Terminal UI — dual mode, like Nx: interactive on a TTY, static elsewhere
-  const mode = resolveTuiMode({
-    env: process.env,
-    stdoutIsTTY: Boolean(process.stdout.isTTY),
-    staticFlag: options.static,
-  });
-
+  // Terminal UI — dual mode, like Nx: interactive dashboard on a TTY,
+  // static detail view elsewhere
   if (mode === 'static') {
     const { waitUntilExit } = render(
       React.createElement(App, {
@@ -231,62 +223,40 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  // Interactive: one-screen dashboard; p hands control back to the picker.
-  // The keep-alive handle guarantees the process outlives the first paint
-  // even if Ink's stdin listener never attaches (an unresolved promise does
-  // not keep the Node event loop alive).
+  // Interactive: one-screen dashboard with the built-in picker. The
+  // keep-alive handle guarantees the process outlives the first paint even
+  // if Ink's stdin listener never attaches (an unresolved promise does not
+  // keep the Node event loop alive).
   const keepAlive = setInterval(() => {}, 1 << 30);
-  let currentLogfile = logfile;
-  for (;;) {
-    const outcome = await new Promise<TuiExitReason>((resolve) => {
-      const instance = render(
-        React.createElement(DashboardApp, {
-          logfile: currentLogfile,
-          options: tuiOptions,
-          version: appVersion,
-          onExit: (reason) => {
-            instance.unmount();
-            resolve(reason);
-          },
-          onExportReport: (file) => {
-            try {
-              const reportPath = writeSingleReport(file, undefined, appVersion);
-              return `Report written to ${terminalLink(reportPath, pathToFileUrl(reportPath))}`;
-            } catch (error) {
-              return `Report failed: ${error instanceof Error ? error.message : String(error)}`;
-            }
-          },
-          onExportJson: (file) => {
-            try {
-              const jsonPath = defaultJsonPath(file);
-              writeJsonFile(buildJsonOutput(file, tuiOptions), jsonPath);
-              return `JSON written to ${terminalLink(jsonPath, pathToFileUrl(jsonPath))}`;
-            } catch (error) {
-              return `JSON export failed: ${error instanceof Error ? error.message : String(error)}`;
-            }
-          },
-        }),
-      );
-    });
-
-    if (outcome === 'quit') {
-      clearInterval(keepAlive);
-      return;
-    }
-
-    const next = await pickFile({
-      ...PICKER_OPTIONS,
-      message: 'Select another Zwift log file',
-      recentLogs: loadRecentLogs(),
-    });
-    if (!next) {
-      clearInterval(keepAlive);
-      console.log(chalk.yellow('\nOperation cancelled.'));
-      return;
-    }
-    saveRecentLog(next);
-    currentLogfile = next;
-  }
+  const instance = render(
+    React.createElement(DashboardApp, {
+      logfile: logfile ?? null,
+      options: tuiOptions,
+      version: appVersion,
+      onExit: () => {
+        instance.unmount();
+      },
+      onExportReport: (file) => {
+        try {
+          const reportPath = writeSingleReport(file, undefined, appVersion);
+          return `Report written to ${terminalLink(reportPath, pathToFileUrl(reportPath))}`;
+        } catch (error) {
+          return `Report failed: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      },
+      onExportJson: (file) => {
+        try {
+          const jsonPath = defaultJsonPath(file);
+          writeJsonFile(buildJsonOutput(file, tuiOptions), jsonPath);
+          return `JSON written to ${terminalLink(jsonPath, pathToFileUrl(jsonPath))}`;
+        } catch (error) {
+          return `JSON export failed: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      },
+    }),
+  );
+  await instance.waitUntilExit();
+  clearInterval(keepAlive);
 };
 
 main().catch((err) => {

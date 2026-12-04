@@ -50,6 +50,8 @@ export function App({
     );
   }
 
+  // unreachable here — the static renderer always receives a logfile
+  if (!analysis.content) return null;
   const { metadata, fps: entries, routes } = analysis.content;
 
   return (

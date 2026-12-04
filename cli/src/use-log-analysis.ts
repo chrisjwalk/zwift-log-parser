@@ -36,15 +36,32 @@ export type LogAnalysis =
   | (LogAnalysisBase & {
       error: string;
       content: null;
+    })
+  | (LogAnalysisBase & {
+      /** No log file selected yet — the dashboard shows placeholders. */
+      error: null;
+      content: null;
     });
 
 export function useLogAnalysis(
-  logfile: string,
+  logfile: string | undefined,
   options: AppOptions,
   parserFactory: () => ZwiftLogParser = () => new ZwiftLogParser(),
 ): LogAnalysis {
   return useMemo(() => {
     const parser = parserFactory();
+
+    if (!logfile) {
+      return {
+        parser,
+        error: null,
+        content: null,
+        worlds: [],
+        worldFpsMap: new Map<string, WorldFpsData>(),
+        devices: [],
+        networkStats: undefined,
+      };
+    }
 
     try {
       const content = parser.parseFile(logfile);

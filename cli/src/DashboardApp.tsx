@@ -1,27 +1,31 @@
 import React, { useState } from 'react';
 import { Box, Text, useInput, useStdout } from 'ink';
 import * as asciichart from 'asciichart';
-import { ZwiftLogParser } from '@zwift-log-parser/core';
+import {
+  ZwiftLogParser,
+  loadRecentLogs,
+  saveRecentLog,
+} from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
 import {
   GRADE_LABELS,
   GRADE_SEVERITY,
   TIP_COLORS,
 } from './components/DiagnosticsPanel.js';
+import { LogPicker } from './components/LogPicker.js';
 import { dashboardLayout, type TerminalSize } from './dashboard-layout.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
 // ---------------------------------------------------------------------------
-// One-screen dashboard — everything visible at once, sized to the terminal,
-// no focus or scrolling. Keys are actions only: q/esc quit, p re-pick,
-// r/j export. The static renderer remains the full-detail vertical view.
+// One-screen dashboard — everything visible at once, sized to the terminal.
+// Runs with no log loaded (placeholder tiles + built-in picker), so the app
+// never hands the terminal back and forth to a separate prompt library.
+// Keys are actions only: q quit · p open · r report · j JSON.
 // ---------------------------------------------------------------------------
 
-export type TuiExitReason = 'quit' | 'repick';
-
 interface DashboardAppProps {
-  logfile: string;
+  logfile: string | null;
   options: AppOptions;
   version: string;
   parserFactory?: () => ZwiftLogParser;
@@ -29,9 +33,13 @@ interface DashboardAppProps {
   onExportReport: (logfile: string) => string;
   /** Returns a status message shown in the footer. */
   onExportJson: (logfile: string) => string;
-  onExit: (reason: TuiExitReason) => void;
+  onExit: () => void;
   /** Test seam — defaults to the real terminal size. */
   terminalSize?: TerminalSize;
+  /** Test seam — picker's starting directory. */
+  pickerStartDir?: string;
+  /** Test seam — where recently opened logs are remembered. */
+  recentLogsPath?: string;
 }
 
 interface HeroTileProps {
@@ -81,7 +89,7 @@ function InfoSection({ title, lines }: InfoSectionProps) {
   );
 }
 
-const HELP_LINE = 'q quit · r report · j JSON · p pick';
+const HELP_LINE = 'q quit · r report · j JSON · p open';
 
 export function DashboardApp({
   logfile,
@@ -92,33 +100,43 @@ export function DashboardApp({
   onExportJson,
   onExit,
   terminalSize,
+  pickerStartDir,
+  recentLogsPath,
 }: DashboardAppProps) {
-  const analysis = useLogAnalysis(logfile, options, parserFactory);
-  const { stdout } = useStdout();
+  const [file, setFile] = useState<string | null>(logfile);
+  const [pickerOpen, setPickerOpen] = useState(logfile === null);
   const [status, setStatus] = useState<string | null>(null);
 
-  useInput((input, key) => {
-    // key.meta guard: Alt+q arrives as ESC+q — without it, alt-combos would
-    // fire actions. Escape alone is deliberately NOT quit: real terminals
-    // can inject stray ESC bytes during the raw-mode handshake, which must
-    // not kill the dashboard.
-    if (key.meta) return;
-    if (input === 'q') {
-      onExit('quit');
-      return;
-    }
-    if (input === 'p') {
-      onExit('repick');
-      return;
-    }
-    if (input === 'r') {
-      setStatus(onExportReport(logfile));
-      return;
-    }
-    if (input === 'j') {
-      setStatus(onExportJson(logfile));
-    }
-  });
+  const analysis = useLogAnalysis(file ?? undefined, options, parserFactory);
+  const { stdout } = useStdout();
+
+  useInput(
+    (input, key) => {
+      // key.meta guard: Alt+q arrives as ESC+q — without it, alt-combos would
+      // fire actions. Escape alone is deliberately NOT quit: real terminals
+      // can inject stray ESC bytes during the raw-mode handshake, which must
+      // not kill the dashboard.
+      if (key.meta) return;
+      if (input === 'q') {
+        onExit();
+        return;
+      }
+      if (input === 'p') {
+        setPickerOpen(true);
+        return;
+      }
+      if (input === 'r') {
+        if (file) setStatus(onExportReport(file));
+        else setStatus('Open a log file first (p)');
+        return;
+      }
+      if (input === 'j') {
+        if (file) setStatus(onExportJson(file));
+        else setStatus('Open a log file first (p)');
+      }
+    },
+    { isActive: !pickerOpen },
+  );
 
   if (analysis.error) {
     return (
@@ -131,7 +149,9 @@ export function DashboardApp({
     );
   }
 
-  const { metadata, fps: entries } = analysis.content;
+  const loaded = analysis.content !== null;
+  const metadata = analysis.content?.metadata;
+  const entries = analysis.content?.fps ?? [];
   const layout = dashboardLayout(
     terminalSize ?? {
       width: stdout?.columns ?? 80,
@@ -139,9 +159,10 @@ export function DashboardApp({
     },
   );
 
-  const sessionFps = analysis.parser.calculateFpsStats(
-    entries.map((entry) => entry.fps),
-  );
+  // Placeholder mode never asks the parser for stats — no log, no chart.
+  const sessionFps = analysis.content
+    ? analysis.parser.calculateFpsStats(entries.map((entry) => entry.fps))
+    : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
   const hasFps = sessionFps.count > 0;
 
   const scoreColor = analysis.diagnosis
@@ -186,7 +207,11 @@ export function DashboardApp({
           </Text>
         </>
       ) : (
-        <Text color="yellow">No FPS entries found in log file.</Text>
+        <Text color="yellow">
+          {loaded
+            ? 'No FPS entries found in log file.'
+            : 'No log open — press p to open one.'}
+        </Text>
       )}
     </Box>
   );
@@ -203,10 +228,12 @@ export function DashboardApp({
       <InfoSection
         title="Session"
         lines={[
-          metadata.logTime ?? '',
+          metadata?.logTime ?? '',
           analysis.sessionDuration ?? '',
-          [metadata.gpu, metadata.graphicsProfile].filter(Boolean).join(' · '),
-          [metadata.resolution, metadata.shadowResolution]
+          [metadata?.gpu, metadata?.graphicsProfile]
+            .filter(Boolean)
+            .join(' · '),
+          [metadata?.resolution, metadata?.shadowResolution]
             .filter(Boolean)
             .join(' · '),
         ]}
@@ -242,12 +269,34 @@ export function DashboardApp({
           )}
         />
       )}
+      {!loaded && <Text dimColor>Open a log file to see its details.</Text>}
     </Box>
   );
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>
       <Banner version={version} />
+      {file && (
+        <Text dimColor>
+          {file} · {metadata?.logTime ?? ''}
+        </Text>
+      )}
+      {pickerOpen && (
+        <Box marginTop={1}>
+          <LogPicker
+            startDir={pickerStartDir}
+            recentLogs={loadRecentLogs(recentLogsPath)}
+            onPick={(picked) => {
+              setFile(picked);
+              saveRecentLog(picked, recentLogsPath);
+              setPickerOpen(false);
+              setStatus(null);
+            }}
+            onCancel={() => setPickerOpen(false)}
+            onQuit={onExit}
+          />
+        </Box>
+      )}
       <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
         <HeroTile
           value={analysis.diagnosis ? String(analysis.diagnosis.score) : '—'}
