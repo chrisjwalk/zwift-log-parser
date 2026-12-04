@@ -1,0 +1,15 @@
+[21:09:07] Log Time: 21:09:07 2026-01-08
+[21:09:07] Game Version: 1.104.4(157262) rc/1.104.4
+[21:09:07] Device:       PC
+[21:09:07] Graphics Renderer: NVIDIA GeForce RTX 3060/PCIe/SSE2
+[21:09:07] GL_version = 4.6.0
+[21:09:07] CPU: 12th Gen Intel(R) Core(TM) i5-12600KF
+[21:09:07] RAM: 32677 MB
+[21:09:07] Changed resolution to 3840 x 2160
+[21:09:07] Changed shadow resolution to 2048 x 2048
+[21:09:07] Using ultra graphics profile
+[21:09:55] FPS 42.00, 12481, 13518, -4897
+[21:10:05] FPS 45.00, 12481, 13518, -4897
+[21:10:15] FPS 44.00, 12481, 13518, -4897
+[21:10:25] FPS 46.00, 12481, 13518, -4897
+[21:10:35] FPS 43.00, 12481, 13518, -4897

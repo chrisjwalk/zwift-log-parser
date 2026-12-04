@@ -100,7 +100,8 @@ Options:
   --no-routes        Skip route/activity information
   --no-metadata      Skip session and system metadata
   --json             Output results as JSON instead of formatted display
-  --report [path]    Generate a standalone HTML report instead of the terminal UI
+  --report [path]    Generate a standalone HTML report (pass a directory to
+                     compare every log in it)
   -h, --help         Display help information
 ```
 
@@ -121,6 +122,9 @@ zwift-log-parser ~/Documents/Zwift/Logs/Log.txt --no-routes --no-metadata
 
 # Generate a standalone HTML report (defaults to <log>-report.html)
 zwift-log-parser ~/Documents/Zwift/Logs/Log.txt --report
+
+# Compare every log in a directory: config changes vs FPS and score
+zwift-log-parser --report ~/Documents/Zwift/Logs
 ```
 
 ## Sample Output

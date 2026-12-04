@@ -1,0 +1,17 @@
+[20:54:04] Log Time: 20:54:04 2026-01-12
+[20:54:04] Game Version: 1.104.4(157262) rc/1.104.4
+[20:54:04] Device:       PC
+[20:54:04] Graphics Renderer: NVIDIA GeForce RTX 3060/PCIe/SSE2
+[20:54:04] GL_version = 4.6.0
+[20:54:04] CPU: 12th Gen Intel(R) Core(TM) i5-12600KF
+[20:54:04] RAM: 32677 MB
+[20:54:04] Changed resolution to 2560 x 1440
+[20:54:04] Changed shadow resolution to 4096 x 4096
+[20:54:04] Using high graphics profile
+[20:54:06] FPS 55.00, 12481, 13518, -4897
+[20:54:26] FPS 54.00, 12481, 13518, -4897
+[20:54:46] FPS 56.00, 12481, 13518, -4897
+[20:55:06] FPS 53.00, 12481, 13518, -4897
+[20:55:26] FPS 55.00, 12481, 13518, -4897
+[20:55:46] [INFO] TCP disconnected
+[20:55:46] [WARN] UDP connection timeout

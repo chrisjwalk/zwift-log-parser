@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, fpsChartSvg, generateReportHtml } from './report';
-import type { ReportData } from './report';
+import {
+  escapeHtml,
+  fpsChartSvg,
+  generateComparisonReportHtml,
+  generateReportHtml,
+} from './report';
+import type { ComparisonSession, ReportData } from './report';
 
 const baseData: ReportData = {
   logFileName: 'Log.txt',
@@ -189,5 +194,255 @@ describe('generateReportHtml', () => {
   it('omits the devices section when the list is empty', () => {
     const html = generateReportHtml({ ...baseData, devices: [] });
     expect(html).not.toContain('Devices');
+  });
+});
+
+describe('generateComparisonReportHtml', () => {
+  const comparisonSession = (
+    overrides: Partial<ComparisonSession> = {},
+  ): ComparisonSession => ({
+    logFileName: 'Log.txt',
+    ...overrides,
+  });
+
+  const fpsOf = (avg: number, p1 = 55, p95 = 59, count = 100) => ({
+    avg,
+    min: 10,
+    max: 61,
+    p1,
+    p95,
+    count,
+  });
+
+  const comparisonData = (
+    sessions: ComparisonSession[],
+  ): Parameters<typeof generateComparisonReportHtml>[0] => ({
+    logDirName: 'Logs',
+    version: '0.5.0',
+    generatedAt: '2026-12-04T00:00:00.000Z',
+    sessions,
+  });
+
+  it('produces a complete document with the session count and directory', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([comparisonSession(), comparisonSession()]),
+    );
+    expect(html).toContain('<!doctype html>');
+    expect(html).toContain('</html>');
+    expect(html).toContain('Zwift Comparison Report');
+    expect(html).toContain('2 sessions in Logs');
+    expect(html).toContain('v0.5.0');
+  });
+
+  it('renders the session summary table with normalized dates and stats', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({
+          date: '21:09:07 2026-01-08',
+          gpu: 'NVIDIA GeForce RTX 5060',
+          graphicsProfile: 'ultra',
+          resolution: '3840x2160',
+          duration: '1h 02m 11s',
+          fps: fpsOf(100.3, 64, 120, 843),
+          score: 87,
+          grade: 'B',
+        }),
+      ]),
+    );
+    expect(html).toContain('Session Summary');
+    expect(html).toContain('2026-01-08 21:09:07');
+    expect(html).toContain('NVIDIA GeForce RTX 5060');
+    expect(html).toContain('ultra');
+    expect(html).toContain('3840x2160');
+    expect(html).toContain('1h 02m 11s');
+    expect(html).toContain('100.3');
+    expect(html).toContain('843');
+    expect(html).toContain('>87<');
+    expect(html).toContain('title="Strong"');
+  });
+
+  it('escapes log-derived values in the comparison report', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({
+          logFileName: '<script>alert(1)</script>.txt',
+          gpu: 'RTX < 5000',
+        }),
+      ]),
+    );
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;.txt');
+    expect(html).toContain('RTX &lt; 5000');
+  });
+
+  it('renders config changes with arrowed, sign-carrying deltas', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({
+          logFileName: 'a.txt',
+          date: '10:00:00 2026-01-08',
+          resolution: '3840x2160',
+          fps: fpsOf(58),
+          score: 85,
+        }),
+        comparisonSession({
+          logFileName: 'b.txt',
+          date: '11:00:00 2026-01-08',
+          resolution: '2560x1440',
+          fps: fpsOf(60.24),
+          score: 91,
+        }),
+      ]),
+    );
+    expect(html).toContain('Configuration Changes');
+    expect(html).toContain('3840x2160');
+    expect(html).toContain('2560x1440');
+    expect(html).toContain('▲ +2.2');
+    expect(html).toContain('delta pos');
+    expect(html).toContain('▲ +6');
+  });
+
+  it('renders negative and zero deltas distinctly', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({
+          logFileName: 'a.txt',
+          date: '10:00:00 2026-01-08',
+          gpu: 'RTX 3060',
+          fps: fpsOf(60),
+          score: 98,
+        }),
+        comparisonSession({
+          logFileName: 'b.txt',
+          date: '11:00:00 2026-01-08',
+          gpu: 'RTX 4060',
+          fps: fpsOf(58.2),
+          score: 91,
+        }),
+        comparisonSession({
+          logFileName: 'c.txt',
+          date: '12:00:00 2026-01-08',
+          gpu: 'RTX 3060',
+          fps: fpsOf(58.2),
+          score: 91,
+        }),
+      ]),
+    );
+    expect(html).toContain('▼ -1.8');
+    expect(html).toContain('delta neg');
+    expect(html).toContain('▼ -7');
+    expect(html).toContain('±0');
+    expect(html).not.toContain('<td><td');
+  });
+
+  it('notes when no configuration changed across sessions', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({ resolution: '3840x2160' }),
+        comparisonSession({ resolution: '3840x2160' }),
+      ]),
+    );
+    expect(html).toContain(
+      'No configuration changes detected across these sessions.',
+    );
+  });
+
+  it('renders settings-vs-performance groups per varied dimension only', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({
+          logFileName: 'a.txt',
+          date: '10:00:00 2026-01-08',
+          graphicsProfile: 'ultra',
+          fps: fpsOf(44, 42, 46, 5),
+        }),
+        comparisonSession({
+          logFileName: 'b.txt',
+          date: '11:00:00 2026-01-08',
+          graphicsProfile: 'high',
+          fps: fpsOf(58.2, 57, 59, 5),
+        }),
+        comparisonSession({
+          logFileName: 'c.txt',
+          date: '12:00:00 2026-01-08',
+          graphicsProfile: 'high',
+          fps: fpsOf(54.6, 53, 56, 5),
+        }),
+      ]),
+    );
+    expect(html).toContain('Settings vs Performance');
+    expect(html).toContain('means across the sessions');
+    expect(html).toContain('world-name">Profile</h3>');
+    expect(html).toContain('56.4');
+    expect(html).toContain('57.5');
+    expect(html).not.toContain('world-name">Shadow Res</h3>');
+    expect(html).not.toContain('world-name">Resolution</h3>');
+  });
+
+  it('notes when every session shares the same settings', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({ graphicsProfile: 'ultra' }),
+        comparisonSession({ graphicsProfile: 'ultra' }),
+      ]),
+    );
+    expect(html).toContain(
+      'Every session shares the same settings — nothing to compare.',
+    );
+  });
+
+  it('renders per-session FPS charts inside details elements', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({
+          logFileName: 'a.txt',
+          date: '10:00:00 2026-01-08',
+          samples: [60, 61, 62, 63],
+          startTime: '10:00:00',
+          endTime: '10:03:00',
+          fps: fpsOf(61.5, 60, 63, 4),
+        }),
+        comparisonSession({ logFileName: 'b.txt' }),
+      ]),
+    );
+    expect(html).toContain('Per-Session FPS');
+    expect(html).toContain('<details class="session-chart">');
+    expect(html).toContain('2026-01-08 10:00:00 · a.txt');
+    expect(html).toContain('data-fps="0,60.0 1,61.0 2,62.0 3,63.0"');
+    expect(html).toContain('avg 61.5 fps');
+    expect(html.match(/<details class="session-chart">/g)).toHaveLength(1);
+  });
+
+  it('downsamples chart data to the SVG width', () => {
+    const samples = Array.from({ length: 1000 }, (_, i) => i % 60);
+    const html = generateComparisonReportHtml(
+      comparisonData([comparisonSession({ samples })]),
+    );
+    const match = html.match(/data-fps="([^"]*)"/);
+    expect(match).not.toBeNull();
+    expect(match![1].split(' ').length).toBeLessThanOrEqual(720);
+  });
+
+  it('notes when no session has FPS samples', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([comparisonSession(), comparisonSession()]),
+    );
+    expect(html).toContain('No FPS samples in any of these sessions.');
+  });
+
+  it('sorts sessions chronologically before rendering', () => {
+    const html = generateComparisonReportHtml(
+      comparisonData([
+        comparisonSession({
+          logFileName: 'later.txt',
+          date: '11:00:00 2026-01-10',
+        }),
+        comparisonSession({
+          logFileName: 'earlier.txt',
+          date: '10:00:00 2026-01-08',
+        }),
+      ]),
+    );
+    expect(html.indexOf('2026-01-08')).toBeLessThan(html.indexOf('2026-01-10'));
   });
 });
