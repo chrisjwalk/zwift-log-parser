@@ -23,30 +23,27 @@ describe('App', () => {
 
   beforeEach(() => {
     mockMethods = {
-      parseFile: vi
-        .fn()
-        .mockReturnValue({
-          metadata: defaultMetadata,
-          fps: [],
-          routes: defaultRoutes,
-        }),
+      parseFile: vi.fn().mockReturnValue({
+        metadata: defaultMetadata,
+        fps: [],
+        routes: defaultRoutes,
+      }),
       readFile: vi.fn().mockReturnValue('raw log content'),
       parseWorlds: vi.fn().mockReturnValue(defaultWorlds),
       parseFpsPerWorld: vi.fn().mockReturnValue(new Map()),
       parseDevices: vi.fn().mockReturnValue([]),
+      parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
-      calculateFpsStats: vi
-        .fn()
-        .mockReturnValue({
-          avg: 60,
-          min: 55,
-          max: 65,
-          p1: 55,
-          p95: 65,
-          count: 10,
-        }),
+      calculateFpsStats: vi.fn().mockReturnValue({
+        avg: 60,
+        min: 55,
+        max: 65,
+        p1: 55,
+        p95: 65,
+        count: 10,
+      }),
       downsampleData: vi.fn().mockImplementation((data: number[]) => data),
       calculateDuration: vi.fn().mockReturnValue('30m 0s'),
     } as unknown as ZwiftLogParser;

@@ -400,12 +400,18 @@ export function DashboardApp({
         )}
       </SectionCard>
       <SectionCard title="Devices">
-        {analysis.devices.map((device) => (
-          <Text key={device.name}>
-            {'  '}
-            {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
-          </Text>
-        ))}
+        {analysis.devices.map((device) => {
+          const flaky = analysis.deviceStats.some(
+            (entry) => entry.name === device.name && entry.disconnects > 0,
+          );
+          return (
+            <Text key={device.name}>
+              {'  '}
+              {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+              {flaky && <Text color={TIP_COLORS.warning}> ⚠</Text>}
+            </Text>
+          );
+        })}
       </SectionCard>
       {worlds.length === 0 && options.routes && analysis.worlds.length > 0 && (
         <SectionCard title="Worlds">
@@ -460,15 +466,38 @@ export function DashboardApp({
     </SectionCard>
   );
 
+  const flakinessOf = (
+    name: string,
+  ): { label: string; color: string } | null => {
+    const stats = analysis.deviceStats.find((entry) => entry.name === name);
+    if (!stats || stats.disconnects === 0) return null;
+    if (stats.disconnects >= 3) {
+      return {
+        label: `⚠⚠ ${stats.disconnects} disconnects · ${stats.reconnects} reconnects · last ${stats.lastEventTime ?? '?'}`,
+        color: TIP_COLORS.serious,
+      };
+    }
+    return {
+      label: `⚠ ${stats.disconnects} disconnect${stats.disconnects === 1 ? '' : 's'} · ${stats.reconnects} reconnect${stats.reconnects === 1 ? '' : 's'} · last ${stats.lastEventTime ?? '?'}`,
+      color: TIP_COLORS.warning,
+    };
+  };
+
   const devicesCard = (
     <SectionCard title="Devices">
       {analysis.devices.length > 0 ? (
-        analysis.devices.map((device) => (
-          <Text key={device.name}>
-            {'  '}
-            {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
-          </Text>
-        ))
+        analysis.devices.map((device) => {
+          const flakiness = flakinessOf(device.name);
+          return (
+            <Text key={device.name}>
+              {'  '}
+              {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+              {flakiness && (
+                <Text color={flakiness.color}> · {flakiness.label}</Text>
+              )}
+            </Text>
+          );
+        })
       ) : (
         <Text dimColor>No devices paired in this session.</Text>
       )}

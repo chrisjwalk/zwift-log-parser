@@ -23,6 +23,8 @@ interface LogAnalysisBase {
   worlds: WorldSession[];
   worldFpsMap: Map<string, WorldFpsData>;
   devices: PairedDevice[];
+  /** Per-device BLE disconnect/reconnect counts (sensor flakiness). */
+  deviceStats: ReturnType<ZwiftLogParser['parseDeviceConnectionStats']>;
   networkStats: NetworkStats | undefined;
 }
 
@@ -83,6 +85,7 @@ export function useLogAnalysis(
         worlds: [],
         worldFpsMap: new Map<string, WorldFpsData>(),
         devices: [],
+        deviceStats: [],
         networkStats: undefined,
       };
     }
@@ -92,6 +95,7 @@ export function useLogAnalysis(
       const rawContent = parser.readFile(logfile);
       const worlds = parser.parseWorlds(rawContent, content.routes);
       const devices = parser.parseDevices(rawContent);
+      const deviceStats = parser.parseDeviceConnectionStats(rawContent);
       const networkStats = parser.parseNetworkStats(rawContent);
       const worldFpsMap = options.fps
         ? parser.parseFpsPerWorld(rawContent)
@@ -121,6 +125,7 @@ export function useLogAnalysis(
         worlds,
         worldFpsMap,
         devices,
+        deviceStats,
         networkStats,
         sessionDuration,
         diagnosis,
@@ -133,6 +138,7 @@ export function useLogAnalysis(
         worlds: [],
         worldFpsMap: new Map<string, WorldFpsData>(),
         devices: [],
+        deviceStats: [],
         networkStats: undefined,
       };
     }

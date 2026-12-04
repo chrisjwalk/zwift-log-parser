@@ -67,6 +67,7 @@ describe('DashboardApp', () => {
           roles: ['Power', 'Cadence', 'Controllable Trainer'],
         },
       ]),
+      parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
@@ -224,6 +225,39 @@ describe('DashboardApp', () => {
       await tick();
       expect(lastFrame()).toContain('Wahoo KICKR B087');
       expect(lastFrame()).toContain('Power, Cadence, Controllable Trainer');
+    });
+
+    it('flags flaky sensors with disconnect counts in the devices card', async () => {
+      (
+        mockMethods.parseDeviceConnectionStats as ReturnType<typeof vi.fn>
+      ).mockReturnValue([
+        {
+          name: 'Wahoo KICKR B087',
+          disconnects: 2,
+          reconnects: 2,
+          lastEventTime: '21:55:02',
+        },
+      ]);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('4');
+      await tick();
+      expect(lastFrame()).toContain('⚠ 2 disconnects · 2 reconnects');
+      expect(lastFrame()).toContain('last 21:55:02');
+    });
+
+    it('shows the flaky marker on the summary devices card', () => {
+      (
+        mockMethods.parseDeviceConnectionStats as ReturnType<typeof vi.fn>
+      ).mockReturnValue([
+        {
+          name: 'Wahoo KICKR B087',
+          disconnects: 1,
+          reconnects: 1,
+          lastEventTime: '21:55:02',
+        },
+      ]);
+      const { lastFrame } = renderApp();
+      expect(lastFrame()).toContain('⚠');
     });
 
     it('esc returns to the summary from any section', async () => {

@@ -238,10 +238,9 @@ describe('ZwiftLogParser', () => {
     });
 
     it('returns empty map when no world loads are present', () => {
-      const content = [
-        fpsLine('10:00:00', 60),
-        fpsLine('10:01:00', 70),
-      ].join('\n');
+      const content = [fpsLine('10:00:00', 60), fpsLine('10:01:00', 70)].join(
+        '\n',
+      );
 
       const result = parser.parseFpsPerWorld(content);
       expect(result.size).toBe(0);
@@ -349,7 +348,11 @@ describe('ZwiftLogParser', () => {
       ].join('\n');
       const result = parser.parseDevices(content);
       expect(result).toHaveLength(1);
-      expect(result[0].roles).toEqual(['Power', 'Cadence', 'Controllable Trainer']);
+      expect(result[0].roles).toEqual([
+        'Power',
+        'Cadence',
+        'Controllable Trainer',
+      ]);
     });
 
     it('deduplicates repeated role selections for the same device', () => {
@@ -480,6 +483,55 @@ describe('ZwiftLogParser', () => {
       const result = parser.parseNetworkStats(rawContent);
       expect(result.tcpDisconnects).toBe(3);
       expect(result.udpTimeouts).toBe(3);
+    });
+  });
+
+  describe('parseDeviceConnectionStats', () => {
+    it('returns an empty list when no BLE events are present', () => {
+      expect(parser.parseDeviceConnectionStats('no ble data')).toEqual([]);
+    });
+
+    it('counts disconnects and reconnects per device with the last event time', () => {
+      const content = [
+        '[21:27:56] [BLE] Device: "Zwift Click C865" has new connection status: disconnected',
+        '[21:27:56] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 261201180543077 ] Zwift Click C865',
+        '[21:28:03] [BLE] Sending DEVICE - BLE RECONNECT [ UUID: 261201180543077 ] Zwift Click C865',
+        '[21:28:03] [BLE] Reconnected and selected "Zwift Click C865".',
+        '[21:54:55] [BLE] Device: "Zwift Click C865" has new connection status: disconnected',
+        '[21:54:55] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 261201180543077 ] Zwift Click C865',
+        '[21:55:02] [BLE] Sending DEVICE - BLE RECONNECT [ UUID: 261201180543077 ] Zwift Click C865',
+        '[21:55:02] [BLE] Reconnected and selected "Zwift Click C865".',
+      ].join('\n');
+      const result = parser.parseDeviceConnectionStats(content);
+      expect(result).toEqual([
+        {
+          name: 'Zwift Click C865',
+          disconnects: 2,
+          reconnects: 2,
+          lastEventTime: '21:55:02',
+        },
+      ]);
+    });
+
+    it('pairs the duplicate status lines into a single count', () => {
+      const content = [
+        '[10:00:00] [BLE] Device: "HR Strap" has new connection status: disconnected',
+        '[10:00:00] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 1 ] HR Strap',
+      ].join('\n');
+      const result = parser.parseDeviceConnectionStats(content);
+      expect(result).toHaveLength(1);
+      expect(result[0].disconnects).toBe(1);
+    });
+
+    it('tracks multiple devices independently', () => {
+      const content = [
+        '[10:00:00] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 1 ] KICKR',
+        '[10:01:00] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 2 ] HR Strap',
+      ].join('\n');
+      const result = parser.parseDeviceConnectionStats(content);
+      expect(result).toHaveLength(2);
+      expect(result.find((d) => d.name === 'KICKR')?.disconnects).toBe(1);
+      expect(result.find((d) => d.name === 'HR Strap')?.disconnects).toBe(1);
     });
   });
 });
