@@ -152,19 +152,21 @@ export function DashboardApp({
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
+  const worlds = options.fps ? [...analysis.worldFpsMap.entries()] : [];
   const layout = dashboardLayout(
     terminalSize ?? {
       width: stdout?.columns ?? 80,
       height: stdout?.rows ?? 24,
     },
     analysis.diagnosis?.tips.length ?? 0,
+    worlds.length,
   );
 
   // Placeholder mode never asks the parser for stats — no log, no chart.
   const sessionFps = analysis.content
     ? analysis.parser.calculateFpsStats(entries.map((entry) => entry.fps))
     : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
-  const hasFps = sessionFps.count > 0;
+  const hasFps = options.fps && sessionFps.count > 0;
 
   const scoreColor = analysis.diagnosis
     ? TIP_COLORS[GRADE_SEVERITY[analysis.diagnosis.grade]]
@@ -179,12 +181,42 @@ export function DashboardApp({
           ),
         ],
         {
-          height: layout.chartHeight,
+          height: layout.overallChartHeight,
           min: Math.floor(sessionFps.min) - 5,
           max: Math.ceil(sessionFps.max) + 5,
         },
       )
     : '';
+
+  const worldBlocks = worlds.map(([worldName, data]) => {
+    const stats = analysis.parser.calculateFpsStats(data.fps);
+    const worldChart = asciichart.plot(
+      [analysis.parser.downsampleData(data.fps, layout.chartWidth)],
+      {
+        height: layout.worldChartHeight,
+        min: Math.floor(stats.min) - 5,
+        max: Math.ceil(stats.max) + 5,
+      },
+    );
+    const duration = analysis.parser.calculateDuration(
+      data.startTime,
+      data.endTime,
+    );
+    return (
+      <Box key={worldName} flexDirection="column" marginTop={1}>
+        <Text color="blue" bold>
+          {'  📍 '}
+          {worldName}
+        </Text>
+        <Text color="blue">{worldChart}</Text>
+        <Text dimColor>
+          {duration} · Min {Math.round(stats.min)} · P1 {Math.round(stats.p1)} ·
+          Avg {stats.avg.toFixed(1)} · P95 {Math.round(stats.p95)} · Max{' '}
+          {Math.round(stats.max)} · {stats.count} samples
+        </Text>
+      </Box>
+    );
+  });
 
   const chartSection = (
     <Box
@@ -206,11 +238,21 @@ export function DashboardApp({
             {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
             {sessionFps.count} samples
           </Text>
+          {worldBlocks.length > 0 && (
+            <>
+              <Text bold color="magenta">
+                Per-world FPS
+              </Text>
+              {worldBlocks}
+            </>
+          )}
         </>
       ) : (
         <Text color="yellow">
           {loaded
-            ? 'No FPS entries found in log file.'
+            ? options.fps
+              ? 'No FPS entries found in log file.'
+              : 'FPS analysis disabled (--no-fps).'
             : 'No log open — press p to open one.'}
         </Text>
       )}
@@ -251,7 +293,7 @@ export function DashboardApp({
         title="Devices"
         lines={[analysis.devices.map((device) => device.name).join(', ')]}
       />
-      {options.routes && (
+      {options.routes && !options.fps && (
         <InfoSection
           title="Worlds"
           lines={analysis.worlds.map(

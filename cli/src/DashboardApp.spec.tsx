@@ -141,8 +141,52 @@ describe('DashboardApp', () => {
     expect(frame).toContain('TCP 0 · UDP 0');
     expect(frame).toContain('Devices');
     expect(frame).toContain('Wahoo KICKR B087');
-    expect(frame).toContain('Worlds');
-    expect(frame).toContain('Watopia — Figure 8 30m 0s');
+  });
+
+  it('keeps the worlds text in the info column only when FPS is off', () => {
+    (mockMethods.parseWorlds as ReturnType<typeof vi.fn>).mockReturnValue([
+      { name: 'Watopia', activities: [{ name: 'Figure 8' }] },
+    ]);
+    const withFps = renderApp({ options: { ...allOptions, fps: true } });
+    expect(withFps.lastFrame()).not.toContain('Worlds');
+    const withoutFps = renderApp({ options: { ...allOptions, fps: false } });
+    expect(withoutFps.lastFrame()).toContain('Worlds');
+    expect(withoutFps.lastFrame()).toContain('Watopia');
+  });
+
+  it('renders per-world FPS charts with compact stats', () => {
+    (mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>).mockReturnValue(
+      new Map([
+        [
+          'London',
+          { fps: [120, 118, 119], startTime: '10:00:00', endTime: '11:04:55' },
+        ],
+        [
+          'Video',
+          { fps: [62, 63, 62], startTime: '11:05:00', endTime: '11:21:44' },
+        ],
+      ]),
+    );
+    (mockMethods.calculateFpsStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        avg: 62.8,
+        min: 55,
+        max: 65,
+        p1: 43,
+        p95: 65,
+        count: 610,
+      },
+    );
+    (mockMethods.calculateDuration as ReturnType<typeof vi.fn>).mockReturnValue(
+      '1h 4m 55s',
+    );
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Per-world FPS');
+    expect(frame).toContain('📍 London');
+    expect(frame).toContain('📍 Video');
+    expect(frame).toContain('1h 4m 55s · Min 55 · P1 43 · Avg 62.8 · P95 65');
+    expect(frame).toContain('610 samples');
   });
 
   it('shows diagnostic tips in the footer area', () => {
