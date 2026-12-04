@@ -1,0 +1,630 @@
+import React, { useEffect, useState, type ReactNode } from 'react';
+import { Box, Text, useInput } from 'ink';
+import * as asciichart from 'asciichart';
+import {
+  ZwiftLogParser,
+  diagnoseSession,
+  loadRecentLogs,
+  saveRecentLog,
+} from '@zwift-log-parser/core';
+import { Banner } from './components/Banner.js';
+import {
+  GRADE_LABELS,
+  GRADE_SEVERITY,
+  TIP_COLORS,
+} from './components/DiagnosticsPanel.js';
+import { LogPicker } from './components/LogPicker.js';
+import { dashboardLayout, type TerminalSize } from './dashboard-layout.js';
+import { useLogAnalysis } from './use-log-analysis.js';
+import type { AppOptions } from './App.js';
+
+// ---------------------------------------------------------------------------
+// One-screen dashboard — everything visible at once, sized to the terminal.
+// Runs with no log loaded (placeholder tiles + built-in picker), so the app
+// never hands the terminal back and forth to a separate prompt library.
+//
+// Navigation mirrors the HTML report's sections: a tab strip on top
+// (Summary · Session · Network · Devices · Worlds, keys 1-5), each section
+// rendered in its own bordered box like the report's cards. w drills the
+// chart into one world full-width; Esc steps back up a level.
+// ---------------------------------------------------------------------------
+
+type TabId = 'summary' | 'session' | 'network' | 'devices';
+
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'summary', label: 'Summary' },
+  { id: 'session', label: 'Session' },
+  { id: 'network', label: 'Network' },
+  { id: 'devices', label: 'Devices' },
+];
+
+interface DashboardAppProps {
+  logfile: string | null;
+  options: AppOptions;
+  version: string;
+  parserFactory?: () => ZwiftLogParser;
+  /** Returns a status message shown in the footer. */
+  onExportReport: (logfile: string) => string;
+  /** Returns a status message shown in the footer. */
+  onExportJson: (logfile: string) => string;
+  onExit: () => void;
+  /** Test seam — defaults to the real terminal size. */
+  terminalSize?: TerminalSize;
+  /** Test seam — picker's starting directory. */
+  pickerStartDir?: string;
+  /** Test seam — where recently opened logs are remembered. */
+  recentLogsPath?: string;
+}
+
+interface HeroTileProps {
+  value: string;
+  label: string;
+  color: string;
+}
+
+function HeroTile({ value, label, color }: HeroTileProps) {
+  return (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={color}
+      paddingX={2}
+      marginRight={1}
+      marginBottom={1}
+    >
+      <Text bold color={color}>
+        {value}
+      </Text>
+      <Text dimColor>{label}</Text>
+    </Box>
+  );
+}
+
+function SectionCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="#30363d"
+      paddingX={1}
+    >
+      <Text bold color="blue">
+        {title}
+      </Text>
+      {children}
+    </Box>
+  );
+}
+
+function FieldRow({ label, value }: { label: string; value?: string }) {
+  if (!value) return null;
+  return (
+    <Text>
+      {'  '}
+      {label.padEnd(16)}
+      <Text color="cyan">{value}</Text>
+    </Text>
+  );
+}
+
+const HELP_LINE = 'q quit · 1-4 view · a-z world · p open · r report · j JSON';
+
+export function DashboardApp({
+  logfile,
+  options,
+  version,
+  parserFactory = () => new ZwiftLogParser(),
+  onExportReport,
+  onExportJson,
+  onExit,
+  terminalSize,
+  pickerStartDir,
+  recentLogsPath,
+}: DashboardAppProps) {
+  const [file, setFile] = useState<string | null>(logfile);
+  const [pickerOpen, setPickerOpen] = useState(logfile === null);
+  const [tab, setTab] = useState<TabId>('summary');
+  const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
+  const [status, setStatus] = useState<string | null>(null);
+
+  const analysis = useLogAnalysis(file ?? undefined, options, parserFactory);
+  // Live terminal size — subscribe to the real stdout's resize events so
+  // the layout follows window resizes immediately.
+  const [liveSize, setLiveSize] = useState(() => ({
+    columns: process.stdout.columns,
+    rows: process.stdout.rows,
+  }));
+
+  useEffect(() => {
+    const onResize = () => {
+      setLiveSize({
+        columns: process.stdout.columns ?? 80,
+        rows: process.stdout.rows ?? 24,
+      });
+    };
+    process.stdout.on('resize', onResize);
+    return () => {
+      process.stdout.off('resize', onResize);
+    };
+  }, []);
+
+  useInput(
+    (input, key) => {
+      // key.meta guard: Alt+q arrives as ESC+q — without it, alt-combos would
+      // fire actions. Escape alone is deliberately NOT quit: real terminals
+      // can inject stray ESC bytes during the raw-mode handshake, which must
+      // not kill the dashboard.
+      if (key.meta) return;
+      if (input === 'q') {
+        onExit();
+        return;
+      }
+      if (input === 'p') {
+        setPickerOpen(true);
+        return;
+      }
+      if (input === 'r') {
+        if (file) setStatus(onExportReport(file));
+        else setStatus('Open a log file first (p)');
+        return;
+      }
+      if (input === 'j') {
+        if (file) setStatus(onExportJson(file));
+        else setStatus('Open a log file first (p)');
+        return;
+      }
+      if (/^[1-4]$/.test(input)) {
+        const next = TABS[Number(input) - 1];
+        if (next) {
+          setTab(next.id);
+          setWorldIndex(-1);
+        }
+        return;
+      }
+      // World letters work from any tab: a = whole session, b-z = worlds.
+      // They always land on the Summary with the selection applied.
+      if (/^[a-z]$/.test(input)) {
+        const letter = input.toLowerCase();
+        if (letter === 'a') {
+          setTab('summary');
+          setWorldIndex(-1);
+          return;
+        }
+        const index = letter.charCodeAt(0) - 'b'.charCodeAt(0);
+        if (index >= 0 && index < worlds.length) {
+          setTab('summary');
+          setWorldIndex(index);
+        }
+        return;
+      }
+      if (key.escape) {
+        if (worldIndex >= 0) setWorldIndex(-1);
+        else setTab('summary');
+      }
+    },
+    { isActive: !pickerOpen },
+  );
+
+  if (analysis.error) {
+    return (
+      <Box>
+        <Text color="red" bold>
+          Error:{' '}
+        </Text>
+        <Text color="red">{analysis.error}</Text>
+      </Box>
+    );
+  }
+
+  const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
+  const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
+  const loaded = analysis.content !== null;
+  const metadata = analysis.content?.metadata;
+  const entries = analysis.content?.fps ?? [];
+  const worlds = options.fps ? [...analysis.worldFpsMap.entries()] : [];
+
+  // Placeholder mode never asks the parser for stats — no log, no chart.
+  const sessionFps = analysis.content
+    ? analysis.parser.calculateFpsStats(entries.map((entry) => entry.fps))
+    : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
+  const hasFps = options.fps && sessionFps.count > 0;
+
+  const activeWorld =
+    worldIndex >= 0 && worldIndex < worlds.length ? worlds[worldIndex] : null;
+  const chartStats = activeWorld
+    ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
+    : sessionFps;
+  const chartData = activeWorld
+    ? activeWorld[1].fps
+    : entries.map((e) => e.fps);
+  const tileStats = activeWorld ? chartStats : sessionFps;
+  const tileLabel = (label: string): string =>
+    activeWorld ? `${activeWorld[0]} ${label}` : label;
+  // A drilled-down world gets its own score: world FPS/stutter plus the
+  // session's network, through the same diagnostic model.
+  const worldDiagnosis =
+    activeWorld && analysis.content
+      ? diagnoseSession({
+          fps: chartStats,
+          metadata: analysis.content.metadata,
+          networkStats: analysis.networkStats,
+        })
+      : undefined;
+  const activeDiagnosis = worldDiagnosis ?? analysis.diagnosis;
+
+  const layout = dashboardLayout(
+    terminalSize ?? { width: termWidth, height: termHeight },
+    activeDiagnosis?.tips.length ?? 0,
+  );
+
+  // The picker is a modal — nothing else renders while it is open
+  if (pickerOpen) {
+    return (
+      <Box flexDirection="column" paddingX={1} paddingBottom={1}>
+        <Banner version={version} />
+        <Box marginTop={1}>
+          <LogPicker
+            startDir={pickerStartDir}
+            recentLogs={loadRecentLogs(recentLogsPath)}
+            onPick={(picked) => {
+              setFile(picked);
+              saveRecentLog(picked, recentLogsPath);
+              setPickerOpen(false);
+              setStatus(null);
+              setWorldIndex(-1);
+            }}
+            onCancel={() => setPickerOpen(false)}
+            onQuit={onExit}
+          />
+        </Box>
+        {status && (
+          <Box marginTop={1}>
+            <Text color="green">✓ {status}</Text>
+          </Box>
+        )}
+      </Box>
+    );
+  }
+
+  const navStrip = (
+    <Box marginTop={1} marginBottom={1}>
+      {TABS.map((entry, i) => (
+        <Text key={entry.id}>
+          {i > 0 && '  '}
+          <Text
+            color={tab === entry.id ? 'magenta' : undefined}
+            bold={tab === entry.id}
+          >
+            {i + 1}. {entry.label}
+          </Text>
+        </Text>
+      ))}
+    </Box>
+  );
+
+  const renderChartSection = (chartHeight: number) => (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="#30363d"
+      paddingX={1}
+      flexGrow={1}
+      marginRight={layout.twoColumns && !activeWorld ? 1 : 0}
+      marginBottom={1}
+    >
+      <Text bold color={activeWorld ? 'magenta' : 'blue'}>
+        {activeWorld ? `📍 ${activeWorld[0]}` : 'FPS — whole session'}
+      </Text>
+      {hasFps ? (
+        <>
+          <Text color={activeWorld ? 'magenta' : 'cyan'}>
+            {asciichart.plot(
+              [
+                analysis.parser.downsampleData(
+                  chartData,
+                  activeWorld ? layout.fullChartWidth : layout.chartWidth,
+                ),
+              ],
+              {
+                height: chartHeight,
+                min: Math.floor(chartStats.min) - 5,
+                max: Math.ceil(chartStats.max) + 5,
+              },
+            )}
+          </Text>
+          {activeWorld ? (
+            <Text dimColor>
+              {analysis.parser.calculateDuration(
+                activeWorld[1].startTime,
+                activeWorld[1].endTime,
+              )}{' '}
+              · Min {Math.round(chartStats.min)} · P1{' '}
+              {Math.round(chartStats.p1)} · Avg {chartStats.avg.toFixed(1)} ·
+              P95 {Math.round(chartStats.p95)} · Max{' '}
+              {Math.round(chartStats.max)} · {chartStats.count} samples · esc
+              back
+            </Text>
+          ) : (
+            <Text dimColor>
+              {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
+              {sessionFps.count} samples
+            </Text>
+          )}
+        </>
+      ) : (
+        <Text color="yellow">
+          {loaded
+            ? options.fps
+              ? 'No FPS entries found in log file.'
+              : 'FPS analysis disabled (--no-fps).'
+            : 'No log open — press p to open one.'}
+        </Text>
+      )}
+    </Box>
+  );
+
+  const infoSection = (
+    <Box
+      flexDirection="column"
+      marginBottom={1}
+      width={layout.twoColumns ? layout.infoColumnWidth : undefined}
+    >
+      <SectionCard title="Session">
+        <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
+        <FieldRow label="Duration:" value={analysis.sessionDuration} />
+        <FieldRow label="GPU:" value={metadata?.gpu} />
+        <FieldRow label="Resolution:" value={metadata?.resolution} />
+        <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
+        <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
+      </SectionCard>
+      <SectionCard title="Network">
+        {analysis.networkStats && (
+          <>
+            <FieldRow
+              label="TCP Disconnects:"
+              value={String(analysis.networkStats.tcpDisconnects)}
+            />
+            <FieldRow
+              label="UDP Timeouts:"
+              value={String(analysis.networkStats.udpTimeouts)}
+            />
+          </>
+        )}
+      </SectionCard>
+      <SectionCard title="Devices">
+        {analysis.devices.map((device) => {
+          const flaky = analysis.deviceStats.some(
+            (entry) => entry.name === device.name && entry.disconnects > 0,
+          );
+          return (
+            <Text key={device.name}>
+              {'  '}
+              {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+              {flaky && <Text color={TIP_COLORS.warning}> ⚠</Text>}
+            </Text>
+          );
+        })}
+      </SectionCard>
+      {worlds.length === 0 && options.routes && analysis.worlds.length > 0 && (
+        <SectionCard title="Worlds">
+          {analysis.worlds.map((world) => (
+            <Text key={world.name}>
+              {'  '}
+              {world.name} — {world.activities.map((a) => a.name).join(' · ')}
+            </Text>
+          ))}
+        </SectionCard>
+      )}
+      {!loaded && <Text dimColor>Open a log file to see its details.</Text>}
+    </Box>
+  );
+
+  // --- Section tabs: one report-style card per section, full width ---
+
+  const sessionCard = (
+    <SectionCard title="Session">
+      <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
+      <FieldRow label="Duration:" value={analysis.sessionDuration} />
+      <FieldRow label="Game Version:" value={metadata?.gameVersion} />
+      <FieldRow label="Device:" value={metadata?.device} />
+      <FieldRow label="Config:" value={metadata?.config} />
+      <FieldRow label="Launcher:" value={metadata?.launcherVersion} />
+      <FieldRow label="GPU:" value={metadata?.gpu} />
+      <FieldRow label="Driver:" value={metadata?.gpuDriver} />
+      <FieldRow label="CPU:" value={metadata?.cpu} />
+      <FieldRow label="RAM:" value={metadata?.ram} />
+      <FieldRow label="Resolution:" value={metadata?.resolution} />
+      <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
+      <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
+    </SectionCard>
+  );
+
+  const networkCard = (
+    <SectionCard title="Network">
+      {analysis.networkStats ? (
+        <>
+          <FieldRow
+            label="TCP Disconnects:"
+            value={String(analysis.networkStats.tcpDisconnects)}
+          />
+          <FieldRow
+            label="UDP Timeouts:"
+            value={String(analysis.networkStats.udpTimeouts)}
+          />
+        </>
+      ) : (
+        <Text dimColor>No network data.</Text>
+      )}
+    </SectionCard>
+  );
+
+  const flakinessOf = (
+    name: string,
+  ): { label: string; color: string } | null => {
+    const stats = analysis.deviceStats.find((entry) => entry.name === name);
+    if (!stats || stats.disconnects === 0) return null;
+    if (stats.disconnects >= 3) {
+      return {
+        label: `⚠⚠ ${stats.disconnects} disconnects · ${stats.reconnects} reconnects · last ${stats.lastEventTime ?? '?'}`,
+        color: TIP_COLORS.serious,
+      };
+    }
+    return {
+      label: `⚠ ${stats.disconnects} disconnect${stats.disconnects === 1 ? '' : 's'} · ${stats.reconnects} reconnect${stats.reconnects === 1 ? '' : 's'} · last ${stats.lastEventTime ?? '?'}`,
+      color: TIP_COLORS.warning,
+    };
+  };
+
+  const devicesCard = (
+    <SectionCard title="Devices">
+      {analysis.devices.length > 0 ? (
+        analysis.devices.map((device) => {
+          const flakiness = flakinessOf(device.name);
+          return (
+            <Text key={device.name}>
+              {'  '}
+              {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+              {flakiness && (
+                <Text color={flakiness.color}> · {flakiness.label}</Text>
+              )}
+            </Text>
+          );
+        })
+      ) : (
+        <Text dimColor>No devices paired in this session.</Text>
+      )}
+    </SectionCard>
+  );
+
+  const sectionView =
+    tab === 'session'
+      ? sessionCard
+      : tab === 'network'
+        ? networkCard
+        : devicesCard;
+
+  return (
+    <Box flexDirection="column" paddingX={1} paddingBottom={1}>
+      <Banner version={version} />
+      {file && (
+        <Text dimColor>
+          {file} · {metadata?.logTime ?? ''}
+        </Text>
+      )}
+      {navStrip}
+
+      {!loaded ? (
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          borderColor="#30363d"
+          paddingX={1}
+          marginTop={1}
+          marginBottom={1}
+        >
+          <Text color="yellow">No log open — press p to open one.</Text>
+        </Box>
+      ) : tab !== 'summary' ? (
+        sectionView
+      ) : (
+        <>
+          <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
+            <HeroTile
+              value={activeDiagnosis ? String(activeDiagnosis.score) : '—'}
+              label={
+                activeDiagnosis
+                  ? `${activeWorld ? `${activeWorld[0]} · ` : ''}${activeDiagnosis.grade} · ${GRADE_LABELS[activeDiagnosis.grade]}`
+                  : 'no score'
+              }
+              color={
+                activeDiagnosis
+                  ? TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]
+                  : 'gray'
+              }
+            />
+            <HeroTile
+              value={hasFps ? tileStats.avg.toFixed(1) : '—'}
+              label={tileLabel('Avg FPS')}
+              color="cyan"
+            />
+            <HeroTile
+              value={hasFps ? String(Math.round(tileStats.p1)) : '—'}
+              label={tileLabel('P1 FPS')}
+              color="yellow"
+            />
+            <HeroTile
+              value={hasFps ? String(Math.round(tileStats.p95)) : '—'}
+              label={tileLabel('P95 FPS')}
+              color="cyan"
+            />
+          </Box>
+
+          {worlds.length > 1 && (
+            <Box marginBottom={1}>
+              <Text bold dimColor>
+                Worlds
+              </Text>
+              <Text key="all">
+                {'  '}
+                <Text
+                  color={worldIndex === -1 ? 'magenta' : undefined}
+                  bold={worldIndex === -1}
+                >
+                  a All
+                </Text>
+              </Text>
+              {worlds.map(([worldName], i) => (
+                <Text key={worldName}>
+                  {'  '}
+                  <Text
+                    color={i === worldIndex ? 'magenta' : undefined}
+                    bold={i === worldIndex}
+                  >
+                    {String.fromCharCode(97 + i + 1)} {worldName}
+                  </Text>
+                </Text>
+              ))}
+            </Box>
+          )}
+
+          {activeWorld ? (
+            renderChartSection(layout.chartHeight)
+          ) : layout.twoColumns ? (
+            <Box flexDirection="row">
+              {renderChartSection(layout.chartHeight)}
+              {infoSection}
+            </Box>
+          ) : (
+            <>
+              {renderChartSection(layout.chartHeight)}
+              {!layout.hideInfo && infoSection}
+            </>
+          )}
+
+          {activeDiagnosis &&
+            activeDiagnosis.tips.map((tip) => (
+              <Text key={tip.text}>
+                {tip.icon}{' '}
+                <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
+              </Text>
+            ))}
+        </>
+      )}
+
+      <Box marginTop={1}>
+        <Text dimColor>{HELP_LINE}</Text>
+      </Box>
+      {status && (
+        <Box marginTop={1}>
+          <Text color="green">✓ {status}</Text>
+        </Box>
+      )}
+    </Box>
+  );
+}

@@ -6,7 +6,13 @@ import { App } from './App.js';
 
 const defaultMetadata = { gameVersion: '1.0.0', device: 'PC' };
 const defaultRoutes = [
-  { name: 'Figure 8', startTime: '10:00:00', endTime: '10:30:00', distanceCm: 1000, elevationCm: 100 },
+  {
+    name: 'Figure 8',
+    startTime: '10:00:00',
+    endTime: '10:30:00',
+    distanceCm: 1000,
+    elevationCm: 100,
+  },
 ];
 const defaultWorlds = [{ name: 'Watopia', activities: [{ name: 'Figure 8' }] }];
 const allOptions = { fps: true, routes: true, metadata: true };
@@ -17,13 +23,27 @@ describe('App', () => {
 
   beforeEach(() => {
     mockMethods = {
-      parseFile: vi.fn().mockReturnValue({ metadata: defaultMetadata, fps: [], routes: defaultRoutes }),
+      parseFile: vi.fn().mockReturnValue({
+        metadata: defaultMetadata,
+        fps: [],
+        routes: defaultRoutes,
+      }),
       readFile: vi.fn().mockReturnValue('raw log content'),
       parseWorlds: vi.fn().mockReturnValue(defaultWorlds),
       parseFpsPerWorld: vi.fn().mockReturnValue(new Map()),
       parseDevices: vi.fn().mockReturnValue([]),
-      parseNetworkStats: vi.fn().mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
-      calculateFpsStats: vi.fn().mockReturnValue({ avg: 60, min: 55, max: 65, p1: 55, p95: 65, count: 10 }),
+      parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
+      parseNetworkStats: vi
+        .fn()
+        .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
+      calculateFpsStats: vi.fn().mockReturnValue({
+        avg: 60,
+        min: 55,
+        max: 65,
+        p1: 55,
+        p95: 65,
+        count: 10,
+      }),
       downsampleData: vi.fn().mockImplementation((data: number[]) => data),
       calculateDuration: vi.fn().mockReturnValue('30m 0s'),
     } as unknown as ZwiftLogParser;
@@ -32,39 +52,65 @@ describe('App', () => {
 
   it('renders the Banner with the given version', () => {
     const { frames } = render(
-      <App logfile="fake.log" options={allOptions} version="1.2.3" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={allOptions}
+        version="1.2.3"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Zwift Log Parser v1.2.3');
   });
 
   it('renders error state when parseFile throws', () => {
-    (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockImplementation(() => {
-      throw new Error('File not found');
-    });
+    (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockImplementation(
+      () => {
+        throw new Error('File not found');
+      },
+    );
     const { frames } = render(
-      <App logfile="bad.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="bad.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Error:');
     expect(frames[0]).toContain('File not found');
   });
 
   it('renders error state when readFile throws', () => {
-    (mockMethods.readFile as ReturnType<typeof vi.fn>).mockImplementation(() => {
-      throw new Error('Read failed');
-    });
+    (mockMethods.readFile as ReturnType<typeof vi.fn>).mockImplementation(
+      () => {
+        throw new Error('Read failed');
+      },
+    );
     const { frames } = render(
-      <App logfile="bad.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="bad.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Error:');
     expect(frames[0]).toContain('Read failed');
   });
 
   it('renders error state when parseWorlds throws', () => {
-    (mockMethods.parseWorlds as ReturnType<typeof vi.fn>).mockImplementation(() => {
-      throw new Error('Worlds parse error');
-    });
+    (mockMethods.parseWorlds as ReturnType<typeof vi.fn>).mockImplementation(
+      () => {
+        throw new Error('Worlds parse error');
+      },
+    );
     const { frames } = render(
-      <App logfile="bad.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="bad.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Error:');
     expect(frames[0]).toContain('Worlds parse error');
@@ -72,28 +118,48 @@ describe('App', () => {
 
   it('renders MetadataPanel when metadata option is true', () => {
     const { frames } = render(
-      <App logfile="fake.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Session Information');
   });
 
   it('hides MetadataPanel when metadata option is false', () => {
     const { frames } = render(
-      <App logfile="fake.log" options={{ ...allOptions, metadata: false }} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={{ ...allOptions, metadata: false }}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).not.toContain('Session Information');
   });
 
   it('renders WorldsPanel when routes option is true and worlds exist', () => {
     const { frames } = render(
-      <App logfile="fake.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Worlds');
   });
 
   it('hides WorldsPanel when routes option is false', () => {
     const { frames } = render(
-      <App logfile="fake.log" options={{ ...allOptions, routes: false }} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={{ ...allOptions, routes: false }}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).not.toContain('Worlds');
   });
@@ -106,28 +172,50 @@ describe('App', () => {
     });
     (mockMethods.parseWorlds as ReturnType<typeof vi.fn>).mockReturnValue([]);
     const { frames } = render(
-      <App logfile="fake.log" options={{ ...allOptions, routes: true }} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={{ ...allOptions, routes: true }}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('No route/world data found');
   });
 
   it('does not call parseFpsPerWorld when fps option is false', () => {
     render(
-      <App logfile="fake.log" options={{ ...allOptions, fps: false }} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={{ ...allOptions, fps: false }}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(mockMethods.parseFpsPerWorld).not.toHaveBeenCalled();
   });
 
   it('calls parseFpsPerWorld with raw content when fps option is true', () => {
     render(
-      <App logfile="fake.log" options={{ ...allOptions, fps: true }} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={{ ...allOptions, fps: true }}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
-    expect(mockMethods.parseFpsPerWorld).toHaveBeenCalledWith('raw log content');
+    expect(mockMethods.parseFpsPerWorld).toHaveBeenCalledWith(
+      'raw log content',
+    );
   });
 
   it('always calls parseWorlds regardless of routes option', () => {
     render(
-      <App logfile="fake.log" options={{ ...allOptions, routes: false }} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={{ ...allOptions, routes: false }}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(mockMethods.parseWorlds).toHaveBeenCalled();
   });
@@ -141,9 +229,16 @@ describe('App', () => {
       ],
       routes: defaultRoutes,
     });
-    (mockMethods.calculateDuration as ReturnType<typeof vi.fn>).mockReturnValue('1 hr 37 mins');
+    (mockMethods.calculateDuration as ReturnType<typeof vi.fn>).mockReturnValue(
+      '1 hr 37 mins',
+    );
     const { frames } = render(
-      <App logfile="fake.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Duration:');
     expect(frames[0]).toContain('1 hr 37 mins');
@@ -151,7 +246,12 @@ describe('App', () => {
 
   it('calls parseFile and readFile with the provided logfile path', () => {
     render(
-      <App logfile="/path/to/Log.txt" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="/path/to/Log.txt"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(mockMethods.parseFile).toHaveBeenCalledWith('/path/to/Log.txt');
     expect(mockMethods.readFile).toHaveBeenCalledWith('/path/to/Log.txt');
@@ -162,7 +262,12 @@ describe('App', () => {
       { name: 'Wahoo KICKR B087', roles: ['Power', 'Cadence'] },
     ]);
     const { frames } = render(
-      <App logfile="fake.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Wahoo KICKR B087');
     expect(frames[0]).toContain('Power, Cadence');
@@ -171,20 +276,43 @@ describe('App', () => {
   it('hides DevicesPanel when no devices are returned', () => {
     (mockMethods.parseDevices as ReturnType<typeof vi.fn>).mockReturnValue([]);
     const { frames } = render(
-      <App logfile="fake.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).not.toContain('Devices');
   });
 
   it('renders network stats in MetadataPanel', () => {
-    (mockMethods.parseNetworkStats as ReturnType<typeof vi.fn>).mockReturnValue({
-      tcpDisconnects: 2,
-      udpTimeouts: 0,
-    });
+    (mockMethods.parseNetworkStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        tcpDisconnects: 2,
+        udpTimeouts: 0,
+      },
+    );
     const { frames } = render(
-      <App logfile="fake.log" options={allOptions} version="1.0.0" parserFactory={parserFactory} />,
+      <App
+        logfile="fake.log"
+        options={allOptions}
+        version="1.0.0"
+        parserFactory={parserFactory}
+      />,
     );
     expect(frames[0]).toContain('Network');
     expect(frames[0]).toContain('TCP Disconnects:');
+  });
+
+  it('uses the real parser by default and shows its error', () => {
+    const { frames } = render(
+      <App
+        logfile="/nonexistent/zwift-missing.log"
+        options={allOptions}
+        version="1.0.0"
+      />,
+    );
+    expect(frames[0]).toContain('Error:');
   });
 });

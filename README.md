@@ -102,8 +102,40 @@ Options:
   --json             Output results as JSON instead of formatted display
   --report [path]    Generate a standalone HTML report (pass a directory to
                      compare every log in it)
+  --static           Render the TUI once and exit (for scripts and CI)
   -h, --help         Display help information
 ```
+
+### Interactive dashboard
+
+On a terminal, the default is a one-screen dashboard sized to fit the
+terminal — hero tiles (performance score, avg/P1/P95 FPS), the whole-session
+FPS chart, and compact session/network/device cards, side by side on wide
+terminals. Navigation mirrors the HTML report's sections: a tab strip on
+top (`Summary · Session · Network · Devices`, keys `1`-`4`), each section
+rendered in its own box like the report's cards. World chips in the
+Summary (`a All · b London · c Video`, hidden when there is only one world)
+take letter keys from any view — pressing one jumps to the Summary and
+drills that world's chart full-width; `Esc` steps back up. Run it
+with no arguments and it opens straight into the built-in picker (type to
+filter, `↑↓` + `Enter` to open, `Esc` to dismiss); recently opened logs
+are pinned first and remembered in `~/.config/zwift-log-parser/`. Keys are
+actions only:
+
+| Key     | Action                                                                           |
+| ------- | -------------------------------------------------------------------------------- |
+| `1`-`4` | Switch section (Summary, Session, Network, Devices)                              |
+| `a`-`z` | Select a world from any view (`a` = whole session, full-width chart, `Esc` back) |
+| `p`     | Open a log file (built-in picker)                                                |
+| `r`     | Export the HTML report next to the log                                           |
+| `j`     | Write the JSON output to `<log>.json`                                            |
+| `q`     | Quit                                                                             |
+
+Static mode (the full vertical detail view, render once and exit) is used
+automatically when output is piped or in CI, and can be forced with
+`--static` or `ZLP_TUI=static`; use `ZLP_TUI=interactive` to force the
+dashboard. `--json`, `--report`, and `--static` require an explicit
+logfile — only the interactive dashboard picks for you.
 
 ### Examples
 

@@ -1,4 +1,4 @@
-import * as fs from "fs";
+import * as fs from 'fs';
 
 export type FPSEntry = {
   timestamp: string;
@@ -86,7 +86,7 @@ export class ZwiftLogParser {
 
     // Extract Launcher Version
     const launcherMatch = content.match(
-      /\[[\d:]+\] Launcher Version\s*:\s*([^\n]+)/
+      /\[[\d:]+\] Launcher Version\s*:\s*([^\n]+)/,
     );
     if (launcherMatch) {
       metadata.launcherVersion = launcherMatch[1].trim();
@@ -108,10 +108,10 @@ export class ZwiftLogParser {
     const cpuMatch = content.match(/CPU: ([^\n]+)/);
     if (cpuMatch) {
       let cpu = cpuMatch[1].trim();
-      cpu = cpu.replace(/\((?:R|TM)\)/gi, '');    // remove (R) and (TM)
-      cpu = cpu.replace(/\s+/g, ' ').trim();       // normalize whitespace
+      cpu = cpu.replace(/\((?:R|TM)\)/gi, ''); // remove (R) and (TM)
+      cpu = cpu.replace(/\s+/g, ' ').trim(); // normalize whitespace
       cpu = cpu.replace(/^\d+\w+\s+Gen\s+/i, ''); // remove "12th Gen "
-      cpu = cpu.replace(/^(Intel|AMD)\s+/i, '');  // remove vendor name
+      cpu = cpu.replace(/^(Intel|AMD)\s+/i, ''); // remove vendor name
       metadata.cpu = cpu.trim();
     }
 
@@ -122,13 +122,17 @@ export class ZwiftLogParser {
     }
 
     // Extract Resolution
-    const resolutionMatch = content.match(/Changed resolution to (\d+) x (\d+)/);
+    const resolutionMatch = content.match(
+      /Changed resolution to (\d+) x (\d+)/,
+    );
     if (resolutionMatch) {
       metadata.resolution = `${resolutionMatch[1]}x${resolutionMatch[2]}`;
     }
 
     // Extract Shadow Resolution
-    const shadowResMatch = content.match(/Changed shadow resolution to (\d+) x (\d+)/);
+    const shadowResMatch = content.match(
+      /Changed shadow resolution to (\d+) x (\d+)/,
+    );
     if (shadowResMatch) {
       metadata.shadowResolution = `${shadowResMatch[1]}x${shadowResMatch[2]}`;
     }
@@ -167,7 +171,7 @@ export class ZwiftLogParser {
     routes: RouteSession[];
   } {
     try {
-      const content = fs.readFileSync(filePath, "utf-8");
+      const content = fs.readFileSync(filePath, 'utf-8');
       return {
         metadata: this.parseMetadata(content),
         fps: this.parseFPSLines(content),
@@ -182,7 +186,7 @@ export class ZwiftLogParser {
   }
 
   readFile(filePath: string): string {
-    return fs.readFileSync(filePath, "utf-8");
+    return fs.readFileSync(filePath, 'utf-8');
   }
 
   downsampleData(data: number[], targetWidth: number): number[] {
@@ -229,7 +233,7 @@ export class ZwiftLogParser {
     // Map world IDs to names by finding the closest SaveActivity after each world load
     for (const worldLoad of worldLoads) {
       const nextSaveActivity = saveActivities.find(
-        (sa) => sa.index > worldLoad.index
+        (sa) => sa.index > worldLoad.index,
       );
       if (nextSaveActivity) {
         // Extract just the world name (last part after " in ")
@@ -255,10 +259,10 @@ export class ZwiftLogParser {
     const getWorldAtIndex = (index: number): string => {
       for (let i = worldIdChanges.length - 1; i >= 0; i--) {
         if (worldIdChanges[i].index <= index) {
-          return worldIdMap.get(worldIdChanges[i].worldId) || "Unknown";
+          return worldIdMap.get(worldIdChanges[i].worldId) || 'Unknown';
         }
       }
-      return "Unknown";
+      return 'Unknown';
     };
 
     // Find activity sessions using event starts and event finishes
@@ -288,17 +292,17 @@ export class ZwiftLogParser {
       const activitySection = content.substring(actStart, actEnd);
 
       // Check if this is a group event
-      const isGroupEvent = activitySection.includes("Starting Group Event");
+      const isGroupEvent = activitySection.includes('Starting Group Event');
 
       // Find the main route for this activity (last route change or name from event)
       const routeMatches = Array.from(
-        activitySection.matchAll(/Setting Route:\s+(.+?)(?:\n|$)/g)
+        activitySection.matchAll(/Setting Route:\s+(.+?)(?:\n|$)/g),
       );
       const eventNameMatch = activitySection.match(
-        /Player received a paddock slot.*?"([^"]+)" group event/
+        /Player received a paddock slot.*?"([^"]+)" group event/,
       );
 
-      let routeName = "Unknown";
+      let routeName = 'Unknown';
       if (routeMatches.length > 0) {
         // Use the last route change in this activity
         routeName = routeMatches[routeMatches.length - 1][1].trim();
@@ -309,8 +313,8 @@ export class ZwiftLogParser {
       // Find the LAST route stats in this activity section
       const allStatsMatches = Array.from(
         activitySection.matchAll(
-          /Route stats: ([\d.]+)cm long with [\d.]+cm leadin and ([\d.]+)cm ascent/g
-        )
+          /Route stats: ([\d.]+)cm long with [\d.]+cm leadin and ([\d.]+)cm ascent/g,
+        ),
       );
 
       const session: RouteSession = {
@@ -373,12 +377,12 @@ export class ZwiftLogParser {
 
   calculateDurationSeconds(
     startTime: string | undefined,
-    endTime: string | undefined
+    endTime: string | undefined,
   ): number {
     if (!startTime || !endTime) return 0;
 
-    const [startHour, startMin, startSec] = startTime.split(":").map(Number);
-    const [endHour, endMin, endSec] = endTime.split(":").map(Number);
+    const [startHour, startMin, startSec] = startTime.split(':').map(Number);
+    const [endHour, endMin, endSec] = endTime.split(':').map(Number);
 
     const startTotalSecs = startHour * 3600 + startMin * 60 + startSec;
     const endTotalSecs = endHour * 3600 + endMin * 60 + endSec;
@@ -406,12 +410,12 @@ export class ZwiftLogParser {
 
   calculateDuration(
     startTime: string | undefined,
-    endTime: string | undefined
+    endTime: string | undefined,
   ): string {
-    if (!startTime || !endTime) return "unknown";
+    if (!startTime || !endTime) return 'unknown';
 
-    const [startHour, startMin, startSec] = startTime.split(":").map(Number);
-    const [endHour, endMin, endSec] = endTime.split(":").map(Number);
+    const [startHour, startMin, startSec] = startTime.split(':').map(Number);
+    const [endHour, endMin, endSec] = endTime.split(':').map(Number);
 
     const startTotalSecs = startHour * 3600 + startMin * 60 + startSec;
     const endTotalSecs = endHour * 3600 + endMin * 60 + endSec;
@@ -435,14 +439,14 @@ export class ZwiftLogParser {
   }
 
   timeToSeconds(timeStr: string): number {
-    const [hour, min, sec] = timeStr.split(":").map(Number);
+    const [hour, min, sec] = timeStr.split(':').map(Number);
     return hour * 3600 + min * 60 + sec;
   }
 
   isTimeInRange(
     timestamp: string,
     startTime: string | undefined,
-    endTime: string | undefined
+    endTime: string | undefined,
   ): boolean {
     if (!startTime || !endTime) return false;
 
@@ -482,7 +486,7 @@ export class ZwiftLogParser {
    * Uses the same world-name extraction as parseWorlds so the keys are consistent.
    */
   parseFpsPerWorld(
-    content: string
+    content: string,
   ): Map<string, { fps: number[]; startTime: string; endTime: string }> {
     // Build worldId → world name map (same logic as parseRouteSessions)
     const worldIdMap = new Map<number, string>();
@@ -508,7 +512,7 @@ export class ZwiftLogParser {
         const inIdx = next.worldName.lastIndexOf(' in ');
         worldIdMap.set(
           worldLoad.worldId,
-          inIdx >= 0 ? next.worldName.slice(inIdx + 4).trim() : next.worldName
+          inIdx >= 0 ? next.worldName.slice(inIdx + 4).trim() : next.worldName,
         );
       }
     }
@@ -549,7 +553,11 @@ export class ZwiftLogParser {
       const fps = parseFloat(match[2]);
       const timestamp = match[1];
       if (!result.has(worldName)) {
-        result.set(worldName, { fps: [], startTime: timestamp, endTime: timestamp });
+        result.set(worldName, {
+          fps: [],
+          startTime: timestamp,
+          endTime: timestamp,
+        });
       }
       const entry = result.get(worldName);
       if (entry) {
@@ -577,12 +585,12 @@ export class ZwiftLogParser {
 
       // Extract world from activity name
       const worldMatch = activityName.match(/in ([^\n]+)$/);
-      const worldName = worldMatch ? worldMatch[1].trim() : "Unknown World";
+      const worldName = worldMatch ? worldMatch[1].trim() : 'Unknown World';
 
       // Only track activities that are actual completed rides (not in-progress saves)
       // Completed activities have routes or event names with specific patterns
       // Must have " in " (world indicator) and be a meaningful activity (not just "Makuri Islands")
-      if (activityName.includes(" in ") && activityName !== worldName) {
+      if (activityName.includes(' in ') && activityName !== worldName) {
         if (!worldActivities.has(worldName)) {
           worldActivities.set(worldName, {
             activityNames: [],
@@ -609,7 +617,7 @@ export class ZwiftLogParser {
 
       for (const activityName of worldData.activityNames) {
         // Extract route name from activity (prefer "on RouteName in World" pattern)
-        let routeName = "Unknown";
+        let routeName = 'Unknown';
         const routeMatch = activityName.match(/\s+on\s+(.+?)\s+in\s+/);
         if (routeMatch) {
           routeName = routeMatch[1].trim();
@@ -638,7 +646,7 @@ export class ZwiftLogParser {
         const matchedRoute = routes.find(
           (r) =>
             r.name.toLowerCase() === routeName.toLowerCase() ||
-            activityName.includes(r.name)
+            activityName.includes(r.name),
         );
 
         if (matchedRoute) {
@@ -650,13 +658,13 @@ export class ZwiftLogParser {
           // Try to find stats in the log for this specific route
           const escapedRouteName = routeName.replace(
             /[.*+?^${}()|[\]\\]/g,
-            "\\$&"
+            '\\$&',
           );
           const routeStatsMatch = content.match(
             new RegExp(
               `Setting Route:\\s+${escapedRouteName}.*?Route stats: ([\\d.]+)cm long.*?and ([\\d.]+)cm ascent`,
-              "s"
-            )
+              's',
+            ),
           );
           if (routeStatsMatch) {
             distanceCm = parseFloat(routeStatsMatch[1]);
@@ -733,8 +741,64 @@ export class ZwiftLogParser {
   }
 
   parseNetworkStats(content: string): NetworkStats {
-    const tcpDisconnects = (content.match(/\[INFO\] TCP disconnected/g) ?? []).length;
-    const udpTimeouts = (content.match(/\[WARN\] UDP connection timeout/g) ?? []).length;
+    const tcpDisconnects = (content.match(/\[INFO\] TCP disconnected/g) ?? [])
+      .length;
+    const udpTimeouts = (
+      content.match(/\[WARN\] UDP connection timeout/g) ?? []
+    ).length;
     return { tcpDisconnects, udpTimeouts };
+  }
+
+  /**
+   * Per-device BLE connection flakiness: disconnect/reconnect counts and the
+   * time of the last event. The paired log lines ("has new connection status:
+   * disconnected" + "Sending DEVICE - BLE DISCONNECT ERROR") are counted once,
+   * via the DEVICE event line. Pure string scanning — no regex on log content.
+   */
+  parseDeviceConnectionStats(
+    content: string,
+  ): Array<{
+    name: string;
+    disconnects: number;
+    reconnects: number;
+    lastEventTime?: string;
+  }> {
+    const devices = new Map<
+      string,
+      { disconnects: number; reconnects: number; lastEventTime?: string }
+    >();
+
+    const scan = (
+      line: string,
+      marker: string,
+      event: 'disconnects' | 'reconnects',
+    ): void => {
+      const idx = line.indexOf(marker);
+      if (idx === -1) return;
+      // name sits after the trailing "] " of the event line
+      const after = line.slice(idx + marker.length);
+      const nameStart = after.indexOf('] ');
+      const name = (
+        nameStart === -1 ? after : after.slice(nameStart + 2)
+      ).trim();
+      if (!name) return;
+      const entry = devices.get(name) ?? { disconnects: 0, reconnects: 0 };
+      entry[event] += 1;
+      if (line[0] === '[') {
+        const timeEnd = line.indexOf(']', 1);
+        if (timeEnd > 0) entry.lastEventTime = line.slice(1, timeEnd);
+      }
+      devices.set(name, entry);
+    };
+
+    for (const line of content.split('\n')) {
+      scan(line, 'Sending DEVICE - BLE DISCONNECT ERROR [', 'disconnects');
+      scan(line, 'Sending DEVICE - BLE RECONNECT [', 'reconnects');
+    }
+
+    return [...devices.entries()].map(([name, stats]) => ({
+      name,
+      ...stats,
+    }));
   }
 }

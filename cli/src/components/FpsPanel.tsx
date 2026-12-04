@@ -1,7 +1,12 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import * as asciichart from 'asciichart';
-import type { FPSEntry, FpsStats, WorldSession, ZwiftLogParser } from '@zwift-log-parser/core';
+import type {
+  FPSEntry,
+  FpsStats,
+  WorldSession,
+  ZwiftLogParser,
+} from '@zwift-log-parser/core';
 import { Section } from './Section.js';
 
 export interface WorldFpsData {
@@ -37,12 +42,18 @@ function StatsRow({ stats, duration }: StatsRowProps) {
       {' | '}Avg: <Text color="green">{stats.avg.toFixed(1)}</Text>
       {' | '}P95: <Text color="cyan">{Math.round(stats.p95)}</Text>
       {' | '}Max: <Text color="green">{Math.round(stats.max)}</Text>
-      {' | '}<Text dimColor>{stats.count} samples</Text>
+      {' | '}
+      <Text dimColor>{stats.count} samples</Text>
     </Text>
   );
 }
 
-export function FpsPanel({ entries, worlds, worldFpsMap, parser }: FpsPanelProps) {
+export function FpsPanel({
+  entries,
+  worlds,
+  worldFpsMap,
+  parser,
+}: FpsPanelProps) {
   if (entries.length === 0) {
     return (
       <Box marginTop={1}>
@@ -56,11 +67,14 @@ export function FpsPanel({ entries, worlds, worldFpsMap, parser }: FpsPanelProps
   const fpsValues = entries.map((e) => e.fps);
   const fpsStats = parser.calculateFpsStats(fpsValues);
 
-  const overallChart = asciichart.plot([parser.downsampleData(fpsValues, graphWidth)], {
-    height: 20,
-    min: Math.floor(fpsStats.min) - 5,
-    max: Math.ceil(fpsStats.max) + 5,
-  });
+  const overallChart = asciichart.plot(
+    [parser.downsampleData(fpsValues, graphWidth)],
+    {
+      height: 20,
+      min: Math.floor(fpsStats.min) - 5,
+      max: Math.ceil(fpsStats.max) + 5,
+    },
+  );
 
   // Build ordered union of world names: worlds first, then any worldFpsMap keys not already present
   const worldNames = [
@@ -98,11 +112,14 @@ export function FpsPanel({ entries, worlds, worldFpsMap, parser }: FpsPanelProps
         }
 
         const stats = parser.calculateFpsStats(data.fps);
-        const chart = asciichart.plot([parser.downsampleData(data.fps, graphWidth)], {
-          height: 15,
-          min: Math.floor(stats.min) - 5,
-          max: Math.ceil(stats.max) + 5,
-        });
+        const chart = asciichart.plot(
+          [parser.downsampleData(data.fps, graphWidth)],
+          {
+            height: 15,
+            min: Math.floor(stats.min) - 5,
+            max: Math.ceil(stats.max) + 5,
+          },
+        );
         const duration = parser.calculateDuration(data.startTime, data.endTime);
 
         return (

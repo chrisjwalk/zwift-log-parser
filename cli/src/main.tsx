@@ -1,9 +1,6 @@
 import {
   ZwiftLogParser,
-  diagnoseSession,
   generateComparisonReportHtml,
-  generateReportHtml,
-  pickFile,
   summarizeLog,
 } from '@zwift-log-parser/core';
 import type { ComparisonSession } from '@zwift-log-parser/core';
@@ -14,6 +11,16 @@ import * as path from 'path';
 import { render } from 'ink';
 import React from 'react';
 import { App } from './App.js';
+import { DashboardApp } from './DashboardApp.js';
+import {
+  buildJsonOutput,
+  defaultJsonPath,
+  pathToFileUrl,
+  terminalLink,
+  writeJsonFile,
+  writeSingleReport,
+} from './outputs.js';
+import { resolveTuiMode } from './tui-mode.js';
 
 // Baked in at build time by scripts/build.ts and scripts/compile.ts —
 // a compiled single-file binary has no package.json to read at runtime
@@ -48,6 +55,10 @@ const main = async (): Promise<void> => {
       '--report [path]',
       'generate a standalone HTML report (pass a directory for a multi-log comparison)',
     )
+    .option(
+      '--static',
+      'render the TUI once and exit (non-interactive, for scripts and CI)',
+    )
     .showHelpAfterError(true)
     .configureOutput({
       outputError: (str, write) => {
@@ -63,8 +74,14 @@ const main = async (): Promise<void> => {
     metadata: boolean;
     json: boolean;
     report?: string | boolean;
+    static: boolean;
   }>();
-  let logfile = program.args[0];
+  const tuiOptions = {
+    fps: options.fps,
+    routes: options.routes,
+    metadata: options.metadata,
+  };
+  const logfile = program.args[0];
   const explicitReportPath =
     typeof options.report === 'string' ? options.report : undefined;
   const reportTarget = explicitReportPath ?? logfile;
@@ -73,22 +90,28 @@ const main = async (): Promise<void> => {
     fs.existsSync(reportTarget) &&
     fs.statSync(reportTarget).isDirectory();
 
-  if (!logfile && !reportTargetIsDirectory) {
-    const selectedFile = await pickFile({
-      message: 'Select a Zwift log file',
-      fileExtensions: ['.log', '.txt'],
-      defaultPath: './logs/Log.txt',
-    });
+  const mode = resolveTuiMode({
+    env: process.env,
+    stdoutIsTTY: Boolean(process.stdout.isTTY),
+    staticFlag: options.static,
+  });
 
-    if (!selectedFile) {
-      console.log(chalk.yellow('\nOperation cancelled.'));
-      process.exit(0);
-    }
-
-    logfile = selectedFile;
+  // Only the interactive dashboard can open without a log file — it has a
+  // built-in picker. Every other mode needs an explicit path.
+  if (!logfile && !reportTargetIsDirectory && mode !== 'interactive') {
+    console.error(
+      chalk.red.bold('✗ Error: ') +
+        chalk.red('A log file is required for this mode.'),
+    );
+    console.error(
+      chalk.yellow(
+        '\n💡 Tip: run zwift-log-parser with no arguments — the dashboard opens\n   with a built-in picker.\n',
+      ),
+    );
+    process.exit(1);
   }
 
-  if (!reportTargetIsDirectory && !fs.existsSync(logfile)) {
+  if (logfile && !reportTargetIsDirectory && !fs.existsSync(logfile)) {
     console.error(
       chalk.red.bold('✗ Error: ') + chalk.red(`File not found: ${logfile}`),
     );
@@ -103,63 +126,7 @@ const main = async (): Promise<void> => {
 
   // JSON output — no Ink needed
   if (options.json) {
-    const parser = new ZwiftLogParser();
-    const rawContent = parser.readFile(logfile);
-    const { metadata, fps: entries, routes } = parser.parseFile(logfile);
-    const worlds = parser.parseWorlds(rawContent, routes);
-    const devices = parser.parseDevices(rawContent);
-    const networkStats = parser.parseNetworkStats(rawContent);
-
-    const processedRoutes = routes.map(
-      ({ distanceCm: _dc, elevationCm: _ec, ...rest }) => ({
-        ...rest,
-        durationSeconds: parser.calculateDurationSeconds(
-          rest.startTime,
-          rest.endTime,
-        ),
-        duration: parser.calculateDuration(rest.startTime, rest.endTime),
-      }),
-    );
-
-    const processedWorlds = worlds.map((world) => ({
-      name: world.name,
-      activities: world.activities.map(
-        ({ distanceCm: _dc, elevationCm: _ec, ...rest }) => ({
-          ...rest,
-          durationSeconds: parser.calculateDurationSeconds(
-            rest.startTime,
-            rest.endTime,
-          ),
-          duration: parser.calculateDuration(rest.startTime, rest.endTime),
-        }),
-      ),
-    }));
-
-    const diagnosis = diagnoseSession({
-      fps: parser.calculateFpsStats(entries.map((e) => e.fps)),
-      metadata,
-      networkStats,
-    });
-
-    console.log(
-      JSON.stringify(
-        {
-          metadata: options.metadata ? metadata : undefined,
-          devices: devices.length > 0 ? devices : undefined,
-          networkStats,
-          routes: options.routes ? processedRoutes : undefined,
-          worlds: options.routes ? processedWorlds : undefined,
-          fps: options.fps
-            ? {
-                stats: parser.calculateFpsStats(entries.map((e) => e.fps)),
-              }
-            : undefined,
-          diagnosis,
-        },
-        null,
-        2,
-      ),
-    );
+    console.log(JSON.stringify(buildJsonOutput(logfile, tuiOptions), null, 2));
     return;
   }
 
@@ -233,77 +200,63 @@ const main = async (): Promise<void> => {
       return;
     }
 
-    const parser = new ZwiftLogParser();
-    const rawContent = parser.readFile(logfile);
-    const { metadata, fps: fpsEntries, routes } = parser.parseFile(logfile);
-    const worlds = parser.parseWorlds(rawContent, routes);
-    const devices = parser.parseDevices(rawContent);
-    const networkStats = parser.parseNetworkStats(rawContent);
-    const fpsByWorld = parser.parseFpsPerWorld(rawContent);
-
-    const reportWorlds = worlds.map((world) => ({
-      name: world.name,
-      activities: world.activities.map(
-        ({ distanceCm: _dc, elevationCm: _ec, ...rest }) => ({
-          ...rest,
-          duration: parser.calculateDuration(rest.startTime, rest.endTime),
-        }),
-      ),
-    }));
-
-    const fps = [...fpsByWorld.entries()].map(([world, data]) => ({
-      world,
-      stats: parser.calculateFpsStats(data.fps),
-      samples: data.fps,
-      startTime: data.startTime,
-      endTime: data.endTime,
-      duration: parser.calculateDuration(data.startTime, data.endTime),
-    }));
-
-    const reportPath =
-      typeof options.report === 'string'
-        ? options.report
-        : path.join(
-            path.dirname(logfile),
-            `${path.basename(logfile, path.extname(logfile))}-report.html`,
-          );
-
-    const sessionFps = parser.calculateFpsStats(fpsEntries.map((e) => e.fps));
-    const diagnosis = diagnoseSession({
-      fps: sessionFps,
-      metadata,
-      networkStats,
-    });
-
-    const html = generateReportHtml({
-      logFileName: path.basename(logfile),
-      version: appVersion,
-      generatedAt: new Date().toISOString(),
-      metadata,
-      devices,
-      networkStats,
-      worlds: reportWorlds,
-      fps,
-      diagnosis,
-    });
-    fs.writeFileSync(reportPath, html);
+    const reportPath = writeSingleReport(
+      logfile,
+      explicitReportPath,
+      appVersion,
+    );
     console.log(chalk.green(`\n📄 Report written to ${reportPath}\n`));
     return;
   }
 
-  const { waitUntilExit } = render(
-    React.createElement(App, {
-      logfile,
-      options: {
-        fps: options.fps,
-        routes: options.routes,
-        metadata: options.metadata,
-      },
+  // Terminal UI — dual mode, like Nx: interactive dashboard on a TTY,
+  // static detail view elsewhere
+  if (mode === 'static') {
+    const { waitUntilExit } = render(
+      React.createElement(App, {
+        logfile,
+        options: tuiOptions,
+        version: appVersion,
+      }),
+    );
+    await waitUntilExit();
+    return;
+  }
+
+  // Interactive: one-screen dashboard with the built-in picker. The
+  // keep-alive handle guarantees the process outlives the first paint even
+  // if Ink's stdin listener never attaches (an unresolved promise does not
+  // keep the Node event loop alive).
+  const keepAlive = setInterval(() => {}, 1 << 30);
+  const instance = render(
+    React.createElement(DashboardApp, {
+      logfile: logfile ?? null,
+      options: tuiOptions,
       version: appVersion,
+      onExit: () => {
+        instance.unmount();
+      },
+      onExportReport: (file) => {
+        try {
+          const reportPath = writeSingleReport(file, undefined, appVersion);
+          return `Report written to ${terminalLink(reportPath, pathToFileUrl(reportPath))}`;
+        } catch (error) {
+          return `Report failed: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      },
+      onExportJson: (file) => {
+        try {
+          const jsonPath = defaultJsonPath(file);
+          writeJsonFile(buildJsonOutput(file, tuiOptions), jsonPath);
+          return `JSON written to ${terminalLink(jsonPath, pathToFileUrl(jsonPath))}`;
+        } catch (error) {
+          return `JSON export failed: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      },
     }),
   );
-
-  await waitUntilExit();
+  await instance.waitUntilExit();
+  clearInterval(keepAlive);
 };
 
 main().catch((err) => {
