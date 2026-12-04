@@ -1,9 +1,12 @@
 import {
   ZwiftLogParser,
   diagnoseSession,
+  generateComparisonReportHtml,
   generateReportHtml,
   pickFile,
+  summarizeLog,
 } from '@zwift-log-parser/core';
+import type { ComparisonSession } from '@zwift-log-parser/core';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import * as fs from 'fs';
@@ -43,7 +46,7 @@ const main = async (): Promise<void> => {
     .option('--json', 'output results as JSON instead of formatted text')
     .option(
       '--report [path]',
-      'generate a standalone HTML report instead of the terminal UI',
+      'generate a standalone HTML report (pass a directory for a multi-log comparison)',
     )
     .showHelpAfterError(true)
     .configureOutput({
@@ -62,8 +65,15 @@ const main = async (): Promise<void> => {
     report?: string | boolean;
   }>();
   let logfile = program.args[0];
+  const explicitReportPath =
+    typeof options.report === 'string' ? options.report : undefined;
+  const reportTarget = explicitReportPath ?? logfile;
+  const reportTargetIsDirectory =
+    reportTarget !== undefined &&
+    fs.existsSync(reportTarget) &&
+    fs.statSync(reportTarget).isDirectory();
 
-  if (!logfile) {
+  if (!logfile && !reportTargetIsDirectory) {
     const selectedFile = await pickFile({
       message: 'Select a Zwift log file',
       fileExtensions: ['.log', '.txt'],
@@ -78,7 +88,7 @@ const main = async (): Promise<void> => {
     logfile = selectedFile;
   }
 
-  if (!fs.existsSync(logfile)) {
+  if (!reportTargetIsDirectory && !fs.existsSync(logfile)) {
     console.error(
       chalk.red.bold('✗ Error: ') + chalk.red(`File not found: ${logfile}`),
     );
@@ -155,6 +165,74 @@ const main = async (): Promise<void> => {
 
   // HTML report — no Ink needed
   if (options.report !== undefined) {
+    if (reportTargetIsDirectory) {
+      // Multi-log comparison: parse every log in the directory into one report
+      const dir = reportTarget;
+      const logPaths = fs
+        .readdirSync(dir, { withFileTypes: true })
+        .filter(
+          (entry) =>
+            entry.isFile() &&
+            (entry.name.endsWith('.log') || entry.name.endsWith('.txt')),
+        )
+        .map((entry) => path.join(dir, entry.name))
+        .sort();
+
+      if (logPaths.length === 0) {
+        console.error(
+          chalk.red.bold('✗ Error: ') +
+            chalk.red(`No .log or .txt files found in ${dir}`),
+        );
+        console.error(
+          chalk.yellow(
+            '\n💡 Tip: point --report at a directory containing Zwift logs, e.g. ~/Documents/Zwift/Logs\n',
+          ),
+        );
+        process.exit(1);
+      }
+
+      const parser = new ZwiftLogParser();
+      const sessions: ComparisonSession[] = [];
+      let skipped = 0;
+      for (const logPath of logPaths) {
+        try {
+          const content = parser.readFile(logPath);
+          sessions.push(summarizeLog(content, path.basename(logPath)));
+        } catch {
+          skipped += 1;
+          console.warn(chalk.yellow(`⚠ Skipping unreadable log: ${logPath}`));
+        }
+      }
+      if (sessions.length === 0) {
+        console.error(
+          chalk.red.bold('✗ Error: ') +
+            chalk.red(`None of the logs in ${dir} could be read`),
+        );
+        process.exit(1);
+      }
+
+      const reportPath = path.join(dir, 'comparison-report.html');
+      fs.writeFileSync(
+        reportPath,
+        generateComparisonReportHtml({
+          logDirName: path.basename(dir),
+          version: appVersion,
+          generatedAt: new Date().toISOString(),
+          sessions,
+        }),
+      );
+      const skippedNote =
+        skipped > 0
+          ? ` (${skipped} unreadable log${skipped === 1 ? '' : 's'} skipped)`
+          : '';
+      console.log(
+        chalk.green(
+          `\n📊 Comparison report: ${sessions.length} log${sessions.length === 1 ? '' : 's'} parsed${skippedNote} → ${reportPath}\n`,
+        ),
+      );
+      return;
+    }
+
     const parser = new ZwiftLogParser();
     const rawContent = parser.readFile(logfile);
     const { metadata, fps: fpsEntries, routes } = parser.parseFile(logfile);

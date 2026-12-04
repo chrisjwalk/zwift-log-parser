@@ -1,3 +1,13 @@
+import {
+  COMPARED_SETTINGS,
+  SETTING_LABELS,
+  detectConfigChanges,
+  downsampleSamples,
+  groupBySetting,
+  parseLogTime,
+  sortSessions,
+} from './comparison';
+import type { ComparisonSession, ConfigChange } from './comparison';
 import type { Diagnosis, TipSeverity } from './diagnostics';
 import type {
   FpsStats,
@@ -222,6 +232,111 @@ ${fpsChartSvg(samples, startTime, endTime)}
     .join('\n');
 }
 
+// Shared stylesheet for both report kinds — one dark theme, one palette
+// (#0d1117 surface, #338ced series, status colors fixed per diagnostics).
+const REPORT_CSS = `:root{color-scheme:dark}
+body{margin:0;background:#0d1117;color:#e6edf3;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:32px 24px 64px}
+header{margin-bottom:28px}
+h1{font-size:26px;margin:0 0 4px}
+.muted,.sub{color:#8b949e}
+.sub{font-size:13px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:20px 24px;margin-bottom:20px}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.6px;color:#8b949e;margin:0 0 14px}
+h3.world-name{font-size:16px;margin:20px 0 10px}
+.kv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 24px}
+.kv{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #21262d;padding:5px 0}
+.kv-label{color:#8b949e}
+.kv-value{text-align:right}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:#8b949e;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid #30363d;padding:8px 10px}
+td{border-bottom:1px solid #21262d;padding:8px 10px}
+.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 14px}
+.stat-label{font-size:12px;color:#8b949e;text-transform:uppercase;letter-spacing:.5px}
+.stat-value{font-size:20px;font-weight:700}
+.chart-wrap{position:relative}
+svg.chart{width:100%;height:auto;display:block}
+.axis-label{font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#8b949e}
+.tooltip{position:absolute;pointer-events:none;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:6px 10px;font-size:12px;white-space:nowrap}
+.score-row{display:flex;align-items:center;gap:20px;margin-bottom:16px;flex-wrap:wrap}
+.score-hero{display:flex;align-items:center;gap:14px}
+.score-value{font-size:44px;font-weight:800;line-height:1}
+.score-grade{font-weight:700;font-size:14px;padding:4px 12px;border-radius:999px;border:1px solid}
+.score-grade.good{color:#0aac23;border-color:#0aac23}
+.score-grade.warning{color:#fbb315;border-color:#fbb315}
+.score-grade.serious{color:#f18a59;border-color:#f18a59}
+.score-grade.critical{color:#dc3c3d;border-color:#dc3c3d}
+.score-meta{color:#8b949e;font-size:13px;margin-left:auto}
+ul.tips{list-style:none;margin:0;padding:0}
+.tip{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid #30363d;border-left-width:4px;border-radius:8px;margin-bottom:8px;font-size:14px}
+.tip.good{border-left-color:#0aac23}
+.tip.warning{border-left-color:#fbb315}
+.tip.serious{border-left-color:#f18a59}
+.tip.critical{border-left-color:#dc3c3d}
+.tip-icon{flex-shrink:0}
+footer{margin-top:32px;font-size:13px;color:#8b949e}
+footer a{color:#338ced}`;
+
+// Shared hover tooltip for every .chart-wrap — the single-session report and
+// each per-session comparison chart run the same script.
+const REPORT_SCRIPT = `document.querySelectorAll('.chart-wrap').forEach(function (wrap) {
+  var svg = wrap.querySelector('svg.chart');
+  var tooltip = wrap.querySelector('.tooltip');
+  if (!svg) return;
+  var raw = wrap.dataset.fps.split(' ').map(function (p) { return p.split(','); });
+  var box = svg.viewBox.baseVal;
+  var padLeft = 44, padTop = 18, padRight = 18, padBottom = 30;
+  svg.addEventListener('mousemove', function (event) {
+    var rect = svg.getBoundingClientRect();
+    var sx = ((event.clientX - rect.left) / rect.width) * box.width;
+    if (sx < padLeft || sx > box.width - padRight) { tooltip.hidden = true; return; }
+    var ratio = (sx - padLeft) / (box.width - padLeft - padRight);
+    var index = Math.round(ratio * (raw.length - 1));
+    var point = raw[index];
+    tooltip.hidden = false;
+    tooltip.textContent = 'sample ' + point[0] + ' · ' + point[1] + ' FPS';
+    tooltip.style.left = (event.clientX - rect.left + 12) + 'px';
+    tooltip.style.top = (event.clientY - rect.top - 10) + 'px';
+  });
+  svg.addEventListener('mouseleave', function () { tooltip.hidden = true; });
+});`;
+
+function assembleReportDocument(
+  title: string,
+  heading: string,
+  sub: string,
+  sections: string[],
+  version: string,
+  extraCss = '',
+): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>${escapeHtml(title)}</title>
+<style>
+${REPORT_CSS}${extraCss ? `\n${extraCss}` : ''}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>${escapeHtml(heading)}</h1>
+<div class="sub">${sub}</div>
+</header>
+${sections.join('\n')}
+<footer>Generated by Zwift Log Parser v${escapeHtml(version)} · <a href="https://github.com/chrisjwalk/zwift-log-parser">github.com/chrisjwalk/zwift-log-parser</a></footer>
+</div>
+<script>
+${REPORT_SCRIPT}
+</script>
+</body>
+</html>
+`;
+}
+
 export function generateReportHtml(data: ReportData): string {
   const sections: string[] = [];
 
@@ -279,91 +394,183 @@ export function generateReportHtml(data: ReportData): string {
     );
   }
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Zwift Session Report — ${escapeHtml(data.logFileName)}</title>
-<style>
-:root{color-scheme:dark}
-body{margin:0;background:#0d1117;color:#e6edf3;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-.wrap{max-width:860px;margin:0 auto;padding:32px 24px 64px}
-header{margin-bottom:28px}
-h1{font-size:26px;margin:0 0 4px}
-.muted,.sub{color:#8b949e}
-.sub{font-size:13px}
-.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:20px 24px;margin-bottom:20px}
-h2{font-size:15px;text-transform:uppercase;letter-spacing:.6px;color:#8b949e;margin:0 0 14px}
-h3.world-name{font-size:16px;margin:20px 0 10px}
-.kv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 24px}
-.kv{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #21262d;padding:5px 0}
-.kv-label{color:#8b949e}
-.kv-value{text-align:right}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:#8b949e;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid #30363d;padding:8px 10px}
-td{border-bottom:1px solid #21262d;padding:8px 10px}
-.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:16px}
-.stat{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 14px}
-.stat-label{font-size:12px;color:#8b949e;text-transform:uppercase;letter-spacing:.5px}
-.stat-value{font-size:20px;font-weight:700}
-.chart-wrap{position:relative}
-svg.chart{width:100%;height:auto;display:block}
-.axis-label{font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#8b949e}
-.tooltip{position:absolute;pointer-events:none;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:6px 10px;font-size:12px;white-space:nowrap}
-.score-row{display:flex;align-items:center;gap:20px;margin-bottom:16px;flex-wrap:wrap}
-.score-hero{display:flex;align-items:center;gap:14px}
-.score-value{font-size:44px;font-weight:800;line-height:1}
-.score-grade{font-weight:700;font-size:14px;padding:4px 12px;border-radius:999px;border:1px solid}
-.score-grade.good{color:#0aac23;border-color:#0aac23}
-.score-grade.warning{color:#fbb315;border-color:#fbb315}
-.score-grade.serious{color:#f18a59;border-color:#f18a59}
-.score-grade.critical{color:#dc3c3d;border-color:#dc3c3d}
-.score-meta{color:#8b949e;font-size:13px;margin-left:auto}
-ul.tips{list-style:none;margin:0;padding:0}
-.tip{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid #30363d;border-left-width:4px;border-radius:8px;margin-bottom:8px;font-size:14px}
-.tip.good{border-left-color:#0aac23}
-.tip.warning{border-left-color:#fbb315}
-.tip.serious{border-left-color:#f18a59}
-.tip.critical{border-left-color:#dc3c3d}
-.tip-icon{flex-shrink:0}
-footer{margin-top:32px;font-size:13px;color:#8b949e}
-footer a{color:#338ced}
-</style>
-</head>
-<body>
-<div class="wrap">
-<header>
-<h1>🚴 Zwift Session Report</h1>
-<div class="sub">${escapeHtml(data.logFileName)} · generated ${escapeHtml(data.generatedAt)}</div>
-</header>
-${sections.join('\n')}
-<footer>Generated by Zwift Log Parser v${escapeHtml(data.version)} · <a href="https://github.com/chrisjwalk/zwift-log-parser">github.com/chrisjwalk/zwift-log-parser</a></footer>
+  return assembleReportDocument(
+    `Zwift Session Report — ${data.logFileName}`,
+    '🚴 Zwift Session Report',
+    `${escapeHtml(data.logFileName)} · generated ${escapeHtml(data.generatedAt)}`,
+    sections,
+    data.version,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Multi-log comparison report
+// ---------------------------------------------------------------------------
+
+export type ComparisonReportData = {
+  logDirName: string;
+  version: string;
+  generatedAt: string;
+  sessions: ComparisonSession[];
+};
+
+// Comparison-only styles, layered on top of REPORT_CSS.
+const COMPARISON_CSS = `.card table{display:block;overflow-x:auto}
+.delta{font-variant-numeric:tabular-nums}
+.delta.pos{color:#0aac23}
+.delta.neg{color:#dc3c3d}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-num{font-weight:700}
+details.session-chart{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 14px;margin-bottom:10px}
+details.session-chart summary{cursor:pointer;font-size:14px}
+details.session-chart[open] .chart-wrap{margin-top:14px}`;
+
+function muted(value: string): string {
+  return `<span class="muted">${escapeHtml(value)}</span>`;
+}
+
+/**
+ * Delta cell content for config changes: ▲/▼ arrow + sign so direction never
+ * rides on color alone (status colors are reserved for state, never identity).
+ */
+function deltaContent(value: number | undefined, decimals: number): string {
+  if (value === undefined) return '<span class="muted">—</span>';
+  if (value === 0) return '<span class="delta">±0</span>';
+  const positive = value > 0;
+  const arrow = positive ? '▲' : '▼';
+  const sign = positive ? '+' : '-';
+  const digits = Math.abs(value).toFixed(decimals);
+  return `<span class="delta ${positive ? 'pos' : 'neg'}">${arrow} ${sign}${digits}</span>`;
+}
+
+function scoreCell(session: ComparisonSession): string {
+  if (session.score === undefined || session.grade === undefined) {
+    return muted('—');
+  }
+  const { label, severity } = GRADE_META[session.grade];
+  return `<span class="score-cell"><span class="score-num">${session.score}</span><span class="score-grade ${severity}" title="${label}">${session.grade}</span></span>`;
+}
+
+function sessionSummaryTable(sessions: ComparisonSession[]): string {
+  const rows = sessions
+    .map((session) => {
+      const date = parseLogTime(session.date) ?? session.date;
+      const cells = [
+        date ? escapeHtml(date) : '—',
+        escapeHtml(session.logFileName),
+        session.duration ? escapeHtml(session.duration) : '—',
+        session.gpu ? escapeHtml(session.gpu) : '—',
+        session.graphicsProfile ? escapeHtml(session.graphicsProfile) : '—',
+        session.resolution ? escapeHtml(session.resolution) : '—',
+        session.fps ? session.fps.avg.toFixed(1) : '—',
+        session.fps ? session.fps.p1.toFixed(0) : '—',
+        session.fps ? session.fps.p95.toFixed(0) : '—',
+        session.fps ? String(session.fps.count) : '—',
+        scoreCell(session),
+      ];
+      return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`;
+    })
+    .join('\n');
+  return `<table><thead><tr><th>Date</th><th>Log</th><th>Duration</th><th>GPU</th><th>Profile</th><th>Resolution</th><th>Avg</th><th>P1</th><th>P95</th><th>Samples</th><th>Score</th></tr></thead><tbody>\n${rows}\n</tbody></table>`;
+}
+
+function configChangesTable(changes: ConfigChange[]): string {
+  if (changes.length === 0) {
+    return muted('No configuration changes detected across these sessions.');
+  }
+  const rows = changes
+    .map((change) => {
+      const date = parseLogTime(change.date) ?? change.date;
+      const cells = [
+        date ? escapeHtml(date) : '—',
+        escapeHtml(change.logFileName),
+        SETTING_LABELS[change.setting],
+        change.from ? escapeHtml(change.from) : '—',
+        change.to ? escapeHtml(change.to) : '—',
+        deltaContent(change.deltaFps, 1),
+        deltaContent(change.deltaScore, 0),
+      ];
+      return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`;
+    })
+    .join('\n');
+  return `<table><thead><tr><th>Date</th><th>Log</th><th>Setting</th><th>From</th><th>To</th><th>Δ FPS</th><th>Δ Score</th></tr></thead><tbody>\n${rows}\n</tbody></table>`;
+}
+
+function settingsBreakdown(sessions: ComparisonSession[]): string {
+  const blocks: string[] = [];
+  for (const setting of COMPARED_SETTINGS) {
+    const groups = groupBySetting(sessions, setting);
+    if (groups.length < 2) continue;
+    const rows = groups
+      .map((group) => {
+        const cells = [
+          escapeHtml(group.value),
+          String(group.sessionCount),
+          group.avgFps !== undefined ? group.avgFps.toFixed(1) : '—',
+          group.p95Fps !== undefined ? group.p95Fps.toFixed(1) : '—',
+        ];
+        return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`;
+      })
+      .join('\n');
+    blocks.push(`<h3 class="world-name">${SETTING_LABELS[setting]}</h3>
+<table><thead><tr><th>Value</th><th>Sessions</th><th>Avg FPS</th><th>P95 FPS</th></tr></thead><tbody>\n${rows}\n</tbody></table>`);
+  }
+  if (blocks.length === 0) {
+    return muted(
+      'Every session shares the same settings — nothing to compare.',
+    );
+  }
+  return `<p class="sub">FPS columns are means across the sessions in each group.</p>\n${blocks.join('\n')}`;
+}
+
+function sessionCharts(sessions: ComparisonSession[]): string {
+  const blocks: string[] = [];
+  for (const session of sessions) {
+    const samples = session.samples ?? [];
+    if (samples.length === 0) continue;
+
+    const chartSamples = downsampleSamples(samples, 720);
+    const tooltipData = chartSamples
+      .map((value, index) => `${index},${value.toFixed(1)}`)
+      .join(' ');
+    const date = parseLogTime(session.date) ?? session.date;
+    const meta = session.fps
+      ? ` — avg ${session.fps.avg.toFixed(1)} fps · ${session.fps.count} samples`
+      : '';
+    blocks.push(`<details class="session-chart">
+<summary>${date ? `${escapeHtml(date)} · ` : ''}${escapeHtml(session.logFileName)}<span class="muted">${escapeHtml(meta)}</span></summary>
+<div class="chart-wrap" data-fps="${tooltipData}" data-world="${escapeHtml(session.logFileName)}">
+${fpsChartSvg(chartSamples, session.startTime, session.endTime)}
+<div class="tooltip" hidden></div>
 </div>
-<script>
-document.querySelectorAll('.chart-wrap').forEach(function (wrap) {
-  var svg = wrap.querySelector('svg.chart');
-  var tooltip = wrap.querySelector('.tooltip');
-  if (!svg) return;
-  var raw = wrap.dataset.fps.split(' ').map(function (p) { return p.split(','); });
-  var box = svg.viewBox.baseVal;
-  var padLeft = 44, padTop = 18, padRight = 18, padBottom = 30;
-  svg.addEventListener('mousemove', function (event) {
-    var rect = svg.getBoundingClientRect();
-    var sx = ((event.clientX - rect.left) / rect.width) * box.width;
-    if (sx < padLeft || sx > box.width - padRight) { tooltip.hidden = true; return; }
-    var ratio = (sx - padLeft) / (box.width - padLeft - padRight);
-    var index = Math.round(ratio * (raw.length - 1));
-    var point = raw[index];
-    tooltip.hidden = false;
-    tooltip.textContent = 'sample ' + point[0] + ' · ' + point[1] + ' FPS';
-    tooltip.style.left = (event.clientX - rect.left + 12) + 'px';
-    tooltip.style.top = (event.clientY - rect.top - 10) + 'px';
-  });
-  svg.addEventListener('mouseleave', function () { tooltip.hidden = true; });
-});
-</script>
-</body>
-</html>
-`;
+</details>`);
+  }
+  if (blocks.length === 0) {
+    return muted('No FPS samples in any of these sessions.');
+  }
+  return blocks.join('\n');
+}
+
+export function generateComparisonReportHtml(
+  data: ComparisonReportData,
+): string {
+  const sessions = sortSessions(data.sessions);
+  const changes = detectConfigChanges(sessions);
+
+  const sections = [
+    `<section class="card"><h2>Session Summary</h2>${sessionSummaryTable(sessions)}</section>`,
+    `<section class="card"><h2>Configuration Changes</h2>${configChangesTable(changes)}</section>`,
+    `<section class="card"><h2>Settings vs Performance</h2>${settingsBreakdown(sessions)}</section>`,
+    `<section class="card"><h2>Per-Session FPS</h2>${sessionCharts(sessions)}</section>`,
+  ];
+
+  const sessionCount = sessions.length;
+  return assembleReportDocument(
+    `Zwift Comparison Report — ${data.logDirName}`,
+    '🚴 Zwift Comparison Report',
+    `${sessionCount} session${sessionCount === 1 ? '' : 's'} in ${escapeHtml(data.logDirName)} · generated ${escapeHtml(data.generatedAt)}`,
+    sections,
+    data.version,
+    COMPARISON_CSS,
+  );
 }

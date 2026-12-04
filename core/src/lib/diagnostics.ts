@@ -34,7 +34,6 @@ export function diagnoseSession(input: DiagnosisInput): Diagnosis | undefined {
 
   const { avg, p1 } = input.fps;
   const network = input.networkStats;
-  const metadata = input.metadata;
 
   // FPS: avg against the 60 fps target
   const fpsScore = clamp((avg / 60) * 100, 0, 100);
