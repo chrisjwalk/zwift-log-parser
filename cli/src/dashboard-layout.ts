@@ -16,6 +16,8 @@ export interface DashboardLayout {
   /** Rows of the active chart (whole-session or drilled-down world). */
   chartHeight: number;
   chartWidth: number;
+  /** Chart width when the info column is hidden (world drill-down). */
+  fullChartWidth: number;
   infoColumnWidth: number;
 }
 
@@ -60,36 +62,7 @@ export function dashboardLayout(
     twoColumns,
     chartHeight,
     chartWidth,
+    fullChartWidth: Math.max(MIN_CHART_WIDTH, size.width - 20),
     infoColumnWidth: twoColumns ? size.width - leftWidth - 2 : size.width,
   };
-}
-
-/**
- * Rough row count of the full detail view (the static panels) for scroll
- * clamping. Estimates run long on purpose — scrolling into a little empty
- * space beats a clipped bottom.
- */
-export function estimateDetailRows(
-  options: { metadata: boolean; routes: boolean; fps: boolean },
-  counts: {
-    tips: number;
-    devices: number;
-    worlds: number;
-    activities: number;
-    fpsEntries: number;
-  },
-): number {
-  let rows = 0;
-  if (options.metadata) rows += 20; // session + system + network sections
-  rows += counts.tips + 1; // diagnostics section
-  if (counts.devices > 0) rows += counts.devices + 2;
-  if (options.routes && counts.worlds > 0) {
-    rows += counts.worlds + counts.activities + 2;
-  }
-  if (options.fps && counts.fpsEntries > 0) {
-    rows += 4; // FPS section chrome
-    if (counts.worlds > 1) rows += 23; // overall chart block
-    rows += counts.worlds * 19; // per-world chart blocks
-  }
-  return Math.ceil(rows * 1.2) + 5;
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { Box, Text, useInput, useStdout } from 'ink';
 import * as asciichart from 'asciichart';
 import {
@@ -8,18 +8,13 @@ import {
   saveRecentLog,
 } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
-import { DetailPanels } from './components/DetailPanels.js';
 import {
   GRADE_LABELS,
   GRADE_SEVERITY,
   TIP_COLORS,
 } from './components/DiagnosticsPanel.js';
 import { LogPicker } from './components/LogPicker.js';
-import {
-  dashboardLayout,
-  estimateDetailRows,
-  type TerminalSize,
-} from './dashboard-layout.js';
+import { dashboardLayout, type TerminalSize } from './dashboard-layout.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
@@ -27,9 +22,22 @@ import type { AppOptions } from './App.js';
 // One-screen dashboard — everything visible at once, sized to the terminal.
 // Runs with no log loaded (placeholder tiles + built-in picker), so the app
 // never hands the terminal back and forth to a separate prompt library.
-// Views: dashboard (default), world drill-down (w / 1-9, esc back), and the
-// full detail panels (d, ↑↓ scroll, esc back). Keys are actions only.
+//
+// Navigation mirrors the HTML report's sections: a tab strip on top
+// (Summary · Session · Network · Devices · Worlds, keys 1-5), each section
+// rendered in its own bordered box like the report's cards. w drills the
+// chart into one world full-width; Esc steps back up a level.
 // ---------------------------------------------------------------------------
+
+type TabId = 'summary' | 'session' | 'network' | 'devices' | 'worlds';
+
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'summary', label: 'Summary' },
+  { id: 'session', label: 'Session' },
+  { id: 'network', label: 'Network' },
+  { id: 'devices', label: 'Devices' },
+  { id: 'worlds', label: 'Worlds' },
+];
 
 interface DashboardAppProps {
   logfile: string | null;
@@ -73,32 +81,42 @@ function HeroTile({ value, label, color }: HeroTileProps) {
   );
 }
 
-interface InfoSectionProps {
+function SectionCard({
+  title,
+  children,
+}: {
   title: string;
-  lines: string[];
-}
-
-function InfoSection({ title, lines }: InfoSectionProps) {
-  const visible = lines.filter((line) => line.length > 0);
-  if (visible.length === 0) return null;
+  children: ReactNode;
+}) {
   return (
-    <Box flexDirection="column" marginBottom={1}>
-      <Text bold dimColor>
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="#30363d"
+      paddingX={1}
+      marginTop={1}
+      marginBottom={1}
+    >
+      <Text bold color="blue">
         {title}
       </Text>
-      {visible.map((line) => (
-        <Text key={line}>
-          {'  '}
-          {line}
-        </Text>
-      ))}
+      {children}
     </Box>
   );
 }
 
-const HELP_LINE = 'q quit · w world · d details · p open · r report · j JSON';
-const DETAIL_HELP_LINE =
-  '↑↓ scroll · esc dashboard · r report · j JSON · p open · q quit';
+function FieldRow({ label, value }: { label: string; value?: string }) {
+  if (!value) return null;
+  return (
+    <Text>
+      {'  '}
+      {label.padEnd(16)}
+      <Text color="cyan">{value}</Text>
+    </Text>
+  );
+}
+
+const HELP_LINE = 'q quit · 1-5 view · w world · p open · r report · j JSON';
 
 export function DashboardApp({
   logfile,
@@ -114,9 +132,8 @@ export function DashboardApp({
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
   const [pickerOpen, setPickerOpen] = useState(logfile === null);
-  const [view, setView] = useState<'dashboard' | 'detail'>('dashboard');
+  const [tab, setTab] = useState<TabId>('summary');
   const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
-  const [detailScroll, setDetailScroll] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
 
   const analysis = useLogAnalysis(file ?? undefined, options, parserFactory);
@@ -133,47 +150,6 @@ export function DashboardApp({
         onExit();
         return;
       }
-      if (input === 'd') {
-        if (!file) {
-          setStatus('Open a log file first (p)');
-          return;
-        }
-        setView((v) => (v === 'dashboard' ? 'detail' : 'dashboard'));
-        setDetailScroll(0);
-        return;
-      }
-      if (view === 'detail') {
-        if (key.upArrow) {
-          setDetailScroll((s) => Math.max(0, s - 3));
-          return;
-        }
-        if (key.downArrow) {
-          setDetailScroll((s) => s + 3);
-          return;
-        }
-        if (key.escape) {
-          setView('dashboard');
-          return;
-        }
-      }
-      if (input === 'w') {
-        // cycle: whole session → world 1 → world 2 → … → whole session
-        setWorldIndex((i) => {
-          if (worlds.length === 0) return i;
-          const next = i + 1;
-          return next >= worlds.length ? -1 : next;
-        });
-        return;
-      }
-      if (/^[1-9]$/.test(input)) {
-        const index = Number(input) - 1;
-        if (index < worlds.length) setWorldIndex(index);
-        return;
-      }
-      if (key.escape && worldIndex >= 0) {
-        setWorldIndex(-1);
-        return;
-      }
       if (input === 'p') {
         setPickerOpen(true);
         return;
@@ -186,6 +162,27 @@ export function DashboardApp({
       if (input === 'j') {
         if (file) setStatus(onExportJson(file));
         else setStatus('Open a log file first (p)');
+        return;
+      }
+      if (/^[1-5]$/.test(input)) {
+        const next = TABS[Number(input) - 1];
+        if (next) {
+          setTab(next.id);
+          setWorldIndex(-1);
+        }
+        return;
+      }
+      if (input === 'w' && tab === 'summary' && worlds.length > 0) {
+        // cycle: whole session → world 1 → world 2 → … → whole session
+        setWorldIndex((i) => {
+          const next = i + 1;
+          return next >= worlds.length ? -1 : next;
+        });
+        return;
+      }
+      if (key.escape) {
+        if (worldIndex >= 0) setWorldIndex(-1);
+        else setTab('summary');
       }
     },
     { isActive: !pickerOpen },
@@ -203,6 +200,7 @@ export function DashboardApp({
   }
 
   const termHeight = terminalSize?.height ?? stdout?.rows ?? 24;
+  const termWidth = terminalSize?.width ?? stdout?.columns ?? 80;
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
@@ -238,61 +236,34 @@ export function DashboardApp({
   const activeDiagnosis = worldDiagnosis ?? analysis.diagnosis;
 
   const layout = dashboardLayout(
-    terminalSize ?? {
-      width: stdout?.columns ?? 80,
-      height: termHeight,
-    },
+    terminalSize ?? { width: termWidth, height: termHeight },
     activeDiagnosis?.tips.length ?? 0,
   );
 
-  // Full detail view — the static panels, scrolled to fit
-  if (view === 'detail' && analysis.content) {
-    const detailHeight = Math.max(4, termHeight - 4);
-    const estimate = estimateDetailRows(options, {
-      tips: analysis.diagnosis?.tips.length ?? 0,
-      devices: analysis.devices.length,
-      worlds: analysis.worlds.length,
-      activities: analysis.worlds.reduce(
-        (sum, world) => sum + world.activities.length,
-        0,
-      ),
-      fpsEntries: entries.length,
-    });
-    const maxScroll = Math.max(0, estimate - detailHeight);
-    const scroll = Math.min(detailScroll, maxScroll);
-    return (
-      <Box flexDirection="column" paddingX={1} paddingBottom={1}>
-        <Banner version={version} />
-        {file && <Text dimColor>{file}</Text>}
-        <Box
-          height={detailHeight}
-          overflowY="hidden"
-          overflowX="hidden"
-          flexDirection="column"
-        >
-          <Box marginTop={-scroll} flexDirection="column">
-            <DetailPanels options={options} analysis={analysis} />
-          </Box>
-        </Box>
-        <Box marginTop={1}>
-          <Text dimColor>{DETAIL_HELP_LINE}</Text>
-        </Box>
-        {status && (
-          <Box marginTop={1}>
-            <Text color="green">✓ {status}</Text>
-          </Box>
-        )}
-      </Box>
-    );
-  }
-
-  const chartTitle = activeWorld
-    ? `📍 ${activeWorld[0]}`
-    : 'FPS — whole session';
+  const navStrip = (
+    <Box marginTop={1}>
+      {TABS.map((entry, i) => (
+        <Text key={entry.id}>
+          {i > 0 && '  '}
+          <Text
+            color={tab === entry.id ? 'magenta' : undefined}
+            bold={tab === entry.id}
+          >
+            {i + 1}. {entry.label}
+          </Text>
+        </Text>
+      ))}
+    </Box>
+  );
 
   const chart = hasFps
     ? asciichart.plot(
-        [analysis.parser.downsampleData(chartData, layout.chartWidth)],
+        [
+          analysis.parser.downsampleData(
+            chartData,
+            activeWorld ? layout.fullChartWidth : layout.chartWidth,
+          ),
+        ],
         {
           height: layout.chartHeight,
           min: Math.floor(chartStats.min) - 5,
@@ -308,11 +279,11 @@ export function DashboardApp({
       borderColor="#30363d"
       paddingX={1}
       flexGrow={1}
-      marginRight={layout.twoColumns ? 1 : 0}
+      marginRight={layout.twoColumns && !activeWorld ? 1 : 0}
       marginBottom={1}
     >
       <Text bold color={activeWorld ? 'magenta' : 'blue'}>
-        {chartTitle}
+        {activeWorld ? `📍 ${activeWorld[0]}` : 'FPS — whole session'}
       </Text>
       {hasFps ? (
         <>
@@ -358,53 +329,142 @@ export function DashboardApp({
       marginBottom={1}
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
-      <InfoSection
-        title="Session"
-        lines={[
-          metadata?.logTime ?? '',
-          analysis.sessionDuration ?? '',
-          [metadata?.gpu, metadata?.graphicsProfile]
-            .filter(Boolean)
-            .join(' · '),
-          [metadata?.resolution, metadata?.shadowResolution]
-            .filter(Boolean)
-            .join(' · '),
-        ]}
-      />
-      {analysis.networkStats && (
-        <InfoSection
-          title="Network"
-          lines={[
-            `TCP ${analysis.networkStats.tcpDisconnects} · UDP ${analysis.networkStats.udpTimeouts}`,
-          ]}
-        />
-      )}
-      <InfoSection
-        title="Devices"
-        lines={[analysis.devices.map((device) => device.name).join(', ')]}
-      />
+      <SectionCard title="Session">
+        <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
+        <FieldRow label="Duration:" value={analysis.sessionDuration} />
+        <FieldRow label="GPU:" value={metadata?.gpu} />
+        <FieldRow label="Resolution:" value={metadata?.resolution} />
+        <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
+        <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
+      </SectionCard>
+      <SectionCard title="Network">
+        {analysis.networkStats && (
+          <>
+            <FieldRow
+              label="TCP Disconnects:"
+              value={String(analysis.networkStats.tcpDisconnects)}
+            />
+            <FieldRow
+              label="UDP Timeouts:"
+              value={String(analysis.networkStats.udpTimeouts)}
+            />
+          </>
+        )}
+      </SectionCard>
+      <SectionCard title="Devices">
+        {analysis.devices.map((device) => (
+          <Text key={device.name}>
+            {'  '}
+            {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+          </Text>
+        ))}
+      </SectionCard>
       {worlds.length === 0 && options.routes && analysis.worlds.length > 0 && (
-        <InfoSection
-          title="Worlds"
-          lines={analysis.worlds.map(
-            (world) =>
-              `${world.name} — ${world.activities
-                .map((activity) => {
-                  const duration = analysis.parser.calculateDuration(
-                    activity.startTime,
-                    activity.endTime,
-                  );
-                  return duration === 'unknown'
-                    ? activity.name
-                    : `${activity.name} ${duration}`;
-                })
-                .join(' · ')}`,
-          )}
-        />
+        <SectionCard title="Worlds">
+          {analysis.worlds.map((world) => (
+            <Text key={world.name}>
+              {'  '}
+              {world.name} — {world.activities.map((a) => a.name).join(' · ')}
+            </Text>
+          ))}
+        </SectionCard>
       )}
       {!loaded && <Text dimColor>Open a log file to see its details.</Text>}
     </Box>
   );
+
+  // --- Section tabs: one report-style card per section, full width ---
+
+  const sessionCard = (
+    <SectionCard title="Session">
+      <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
+      <FieldRow label="Duration:" value={analysis.sessionDuration} />
+      <FieldRow label="Game Version:" value={metadata?.gameVersion} />
+      <FieldRow label="Device:" value={metadata?.device} />
+      <FieldRow label="Config:" value={metadata?.config} />
+      <FieldRow label="Launcher:" value={metadata?.launcherVersion} />
+      <FieldRow label="GPU:" value={metadata?.gpu} />
+      <FieldRow label="Driver:" value={metadata?.gpuDriver} />
+      <FieldRow label="CPU:" value={metadata?.cpu} />
+      <FieldRow label="RAM:" value={metadata?.ram} />
+      <FieldRow label="Resolution:" value={metadata?.resolution} />
+      <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
+      <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
+    </SectionCard>
+  );
+
+  const networkCard = (
+    <SectionCard title="Network">
+      {analysis.networkStats ? (
+        <>
+          <FieldRow
+            label="TCP Disconnects:"
+            value={String(analysis.networkStats.tcpDisconnects)}
+          />
+          <FieldRow
+            label="UDP Timeouts:"
+            value={String(analysis.networkStats.udpTimeouts)}
+          />
+        </>
+      ) : (
+        <Text dimColor>No network data.</Text>
+      )}
+    </SectionCard>
+  );
+
+  const devicesCard = (
+    <SectionCard title="Devices">
+      {analysis.devices.length > 0 ? (
+        analysis.devices.map((device) => (
+          <Text key={device.name}>
+            {'  '}
+            {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+          </Text>
+        ))
+      ) : (
+        <Text dimColor>No devices paired in this session.</Text>
+      )}
+    </SectionCard>
+  );
+
+  const worldsCard = (
+    <SectionCard title="Worlds">
+      {worlds.length > 0 ? (
+        worlds.map(([worldName, data]) => {
+          const stats = analysis.parser.calculateFpsStats(data.fps);
+          return (
+            <Text key={worldName}>
+              {'  '}
+              <Text color="cyan" bold>
+                {worldName}
+              </Text>
+              <Text dimColor>
+                {' — '}
+                {analysis.parser.calculateDuration(
+                  data.startTime,
+                  data.endTime,
+                )}{' '}
+                · Min {Math.round(stats.min)} · P1 {Math.round(stats.p1)} · Avg{' '}
+                {stats.avg.toFixed(1)} · P95 {Math.round(stats.p95)} · Max{' '}
+                {Math.round(stats.max)} · {stats.count} samples · w to chart
+              </Text>
+            </Text>
+          );
+        })
+      ) : (
+        <Text dimColor>No world FPS data.</Text>
+      )}
+    </SectionCard>
+  );
+
+  const sectionView =
+    tab === 'session'
+      ? sessionCard
+      : tab === 'network'
+        ? networkCard
+        : tab === 'devices'
+          ? devicesCard
+          : worldsCard;
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>
@@ -431,74 +491,77 @@ export function DashboardApp({
           />
         </Box>
       )}
-      {worlds.length > 0 && (
-        <Box marginTop={1}>
-          <Text bold dimColor>
-            Worlds
-          </Text>
-          {worlds.map(([worldName], i) => (
-            <Text key={worldName}>
-              {'  '}
-              <Text
-                color={i === worldIndex ? 'magenta' : undefined}
-                bold={i === worldIndex}
-              >
-                {i + 1}. {worldName}
-              </Text>
-            </Text>
-          ))}
-        </Box>
-      )}
+      {navStrip}
 
-      <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
-        <HeroTile
-          value={activeDiagnosis ? String(activeDiagnosis.score) : '—'}
-          label={
-            activeDiagnosis
-              ? `${activeWorld ? `${activeWorld[0]} · ` : ''}${activeDiagnosis.grade} · ${GRADE_LABELS[activeDiagnosis.grade]}`
-              : 'no score'
-          }
-          color={
-            activeDiagnosis
-              ? TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]
-              : 'gray'
-          }
-        />
-        <HeroTile
-          value={hasFps ? tileStats.avg.toFixed(1) : '—'}
-          label={tileLabel('Avg FPS')}
-          color="cyan"
-        />
-        <HeroTile
-          value={hasFps ? String(Math.round(tileStats.p1)) : '—'}
-          label={tileLabel('P1 FPS')}
-          color="yellow"
-        />
-        <HeroTile
-          value={hasFps ? String(Math.round(tileStats.p95)) : '—'}
-          label={tileLabel('P95 FPS')}
-          color="cyan"
-        />
-      </Box>
-
-      {layout.twoColumns ? (
-        <Box flexDirection="row">
-          {chartSection}
-          {infoSection}
+      {!loaded ? (
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          borderColor="#30363d"
+          paddingX={1}
+          marginTop={1}
+          marginBottom={1}
+        >
+          <Text color="yellow">No log open — press p to open one.</Text>
         </Box>
+      ) : tab !== 'summary' ? (
+        sectionView
       ) : (
         <>
-          {chartSection}
-          {infoSection}
+          <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
+            <HeroTile
+              value={activeDiagnosis ? String(activeDiagnosis.score) : '—'}
+              label={
+                activeDiagnosis
+                  ? `${activeWorld ? `${activeWorld[0]} · ` : ''}${activeDiagnosis.grade} · ${GRADE_LABELS[activeDiagnosis.grade]}`
+                  : 'no score'
+              }
+              color={
+                activeDiagnosis
+                  ? TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]
+                  : 'gray'
+              }
+            />
+            <HeroTile
+              value={hasFps ? tileStats.avg.toFixed(1) : '—'}
+              label={tileLabel('Avg FPS')}
+              color="cyan"
+            />
+            <HeroTile
+              value={hasFps ? String(Math.round(tileStats.p1)) : '—'}
+              label={tileLabel('P1 FPS')}
+              color="yellow"
+            />
+            <HeroTile
+              value={hasFps ? String(Math.round(tileStats.p95)) : '—'}
+              label={tileLabel('P95 FPS')}
+              color="cyan"
+            />
+          </Box>
+
+          {activeWorld ? (
+            chartSection
+          ) : layout.twoColumns ? (
+            <Box flexDirection="row">
+              {chartSection}
+              {infoSection}
+            </Box>
+          ) : (
+            <>
+              {chartSection}
+              {infoSection}
+            </>
+          )}
+
+          {activeDiagnosis &&
+            activeDiagnosis.tips.map((tip) => (
+              <Text key={tip.text}>
+                {tip.icon}{' '}
+                <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
+              </Text>
+            ))}
         </>
       )}
-
-      {activeDiagnosis &&
-        activeDiagnosis.tips.map((tip) => (
-          <Text key={tip.text}>
-            {tip.icon} <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
-          </Text>
-        ))}
 
       <Box marginTop={1}>
         <Text dimColor>{HELP_LINE}</Text>

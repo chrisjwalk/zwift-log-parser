@@ -8,13 +8,18 @@ import type { ZwiftLogParser } from '@zwift-log-parser/core';
 import { DashboardApp } from './DashboardApp.js';
 
 const defaultMetadata = {
-  gameVersion: '1.0.0',
+  gameVersion: '1.126.0(169052) rc/1.126.0',
   device: 'PC',
   logTime: '20:54:03 2026-01-07',
   gpu: 'NVIDIA GeForce RTX 5060',
-  graphicsProfile: 'ultra',
+  gpuDriver: '4.6.0 NVIDIA 621.40',
+  cpu: 'Core i5-12600KF',
+  ram: '32GB',
+  config: 'Shipping',
+  launcherVersion: '1.1.18',
   resolution: '3840x2160',
   shadowResolution: '2048x2048',
+  graphicsProfile: 'ultra',
 };
 const fpsEntries = [
   { timestamp: '10:00:00', fps: 60, value1: 0, value2: 0, value3: 0 },
@@ -133,6 +138,21 @@ describe('DashboardApp', () => {
     expect(frame).toContain('P95 FPS');
   });
 
+  it('renders the section nav strip above the tiles', () => {
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    for (const label of [
+      '1. Summary',
+      '2. Session',
+      '3. Network',
+      '4. Devices',
+      '5. Worlds',
+    ]) {
+      expect(frame).toContain(label);
+    }
+    expect(frame.indexOf('1. Summary')).toBeLessThan(frame.indexOf('Avg FPS'));
+  });
+
   it('renders the session FPS chart and its time range', () => {
     const { lastFrame } = renderApp();
     const frame = lastFrame() ?? '';
@@ -141,37 +161,21 @@ describe('DashboardApp', () => {
     expect(frame).toContain('10:00:00 — 10:01:00 · 610 samples');
   });
 
-  it('renders the compact info column', () => {
+  it('renders the compact info column with report-style cards', () => {
     const { lastFrame } = renderApp();
     const frame = lastFrame() ?? '';
-    expect(frame).toContain('Session');
     expect(frame).toContain('20:54:03 2026-01-07');
-    expect(frame).toContain('NVIDIA GeForce RTX 5060 · ultra');
-    expect(frame).toContain('3840x2160 · 2048x2048');
-    expect(frame).toContain('Network');
-    expect(frame).toContain('TCP 0 · UDP 0');
-    expect(frame).toContain('Devices');
+    expect(frame).toContain('NVIDIA GeForce RTX 5060');
+    expect(frame).toContain('3840x2160');
+    expect(frame).toContain('TCP Disconnects:');
     expect(frame).toContain('Wahoo KICKR B087');
-  });
-
-  it('lists worlds numbered for drill-down when FPS is on', () => {
-    (mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>).mockReturnValue(
-      twoWorlds,
-    );
-    const { lastFrame } = renderApp();
-    const frame = lastFrame() ?? '';
-    expect(frame).toContain('1. London');
-    expect(frame).toContain('2. Video');
-    expect(frame).toContain('w drills');
-    // the nav strip sits above the hero tiles
-    expect(frame.indexOf('1. London')).toBeLessThan(frame.indexOf('Avg FPS'));
   });
 
   it('shows route-based worlds text when FPS is off', () => {
     const { lastFrame } = renderApp({ options: { ...allOptions, fps: false } });
     const frame = lastFrame() ?? '';
     expect(frame).toContain('Worlds');
-    expect(frame).toContain('Watopia — Figure 8 30m 0s');
+    expect(frame).toContain('Watopia');
   });
 
   it('shows diagnostic tips in the footer area', () => {
@@ -188,8 +192,63 @@ describe('DashboardApp', () => {
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
-      'q quit · w world · d details · p open · r report · j JSON',
+      'q quit · 1-5 view · w world · p open · r report · j JSON',
     );
+  });
+
+  describe('section tabs', () => {
+    it('2 opens the session card with the full metadata', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Game Version:');
+      expect(frame).toContain('1.126.0(169052) rc/1.126.0');
+      expect(frame).toContain('Driver:');
+      expect(frame).toContain('4.6.0 NVIDIA 621.40');
+      expect(frame).toContain('Core i5-12600KF');
+      expect(frame).not.toContain('FPS — whole session');
+    });
+
+    it('3 opens the network card', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('3');
+      await tick();
+      expect(lastFrame()).toContain('TCP Disconnects:');
+      expect(lastFrame()).toContain('UDP Timeouts:');
+    });
+
+    it('4 opens the devices card with roles', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('4');
+      await tick();
+      expect(lastFrame()).toContain('Wahoo KICKR B087');
+      expect(lastFrame()).toContain('Power, Cadence, Controllable Trainer');
+    });
+
+    it('5 opens the worlds card with per-world stats', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('5');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('London');
+      expect(frame).toContain('Video');
+      expect(frame).toContain('w to chart');
+      expect(frame).toContain('610 samples');
+    });
+
+    it('esc returns to the summary from any section', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2');
+      await tick();
+      expect(lastFrame()).toContain('Game Version:');
+      stdin.write('\x1b');
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
+    });
   });
 
   describe('world drill-down', () => {
@@ -222,22 +281,13 @@ describe('DashboardApp', () => {
       expect(lastFrame()).not.toContain('London Avg FPS');
     });
 
-    it('jumps straight to a world with its number', async () => {
+    it('hides the info column when drilled down (full-width chart)', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('2');
-      await tick();
-      expect(lastFrame()).toContain('📍 Video');
-    });
-
-    it('highlights the active world in the list', async () => {
-      const { stdin, lastFrame } = renderApp();
+      expect(lastFrame()).toContain('Log Date/Time:');
       stdin.write('w');
       await tick();
       expect(lastFrame()).toContain('📍 London');
-      stdin.write('2');
-      await tick();
-      expect(lastFrame()).toContain('📍 Video');
-      expect(lastFrame()).not.toContain('📍 London');
+      expect(lastFrame()).not.toContain('Log Date/Time:');
     });
 
     it('escape returns to the whole-session chart', async () => {
@@ -250,78 +300,40 @@ describe('DashboardApp', () => {
       expect(lastFrame()).toContain('FPS — whole session');
     });
 
+    it('w is ignored outside the summary view', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2');
+      await tick();
+      stdin.write('w');
+      await tick();
+      expect(lastFrame()).toContain('Game Version:');
+      expect(lastFrame()).not.toContain('📍 London');
+    });
+
     it('ignores world numbers when there are no worlds', async () => {
       (
         mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
       ).mockReturnValue(new Map());
       const { stdin, lastFrame } = renderApp();
-      stdin.write('1');
+      stdin.write('w');
       await tick();
       expect(lastFrame()).toContain('FPS — whole session');
     });
   });
 
-  describe('detail view', () => {
-    it('d opens the full detail panels and d returns', async () => {
-      const { stdin, lastFrame } = renderApp();
-      stdin.write('d');
-      await tick();
-      const detail = lastFrame() ?? '';
-      expect(detail).toContain('Session Information');
-      expect(detail).toContain('System Information');
-      expect(detail).toContain('Power, Cadence, Controllable Trainer');
-      expect(detail).toContain('↑↓ scroll · esc dashboard');
-      stdin.write('d');
-      await tick();
-      expect(lastFrame()).toContain('FPS — whole session');
-    });
-
-    it('escape returns from the detail view', async () => {
-      const { stdin, lastFrame } = renderApp();
-      stdin.write('d');
-      await tick();
-      expect(lastFrame()).toContain('Session Information');
-      stdin.write('\x1b');
-      await tick();
-      expect(lastFrame()).toContain('FPS — whole session');
-    });
-
-    it('arrow keys scroll the detail view without crashing', async () => {
-      const { stdin, lastFrame } = renderApp();
-      stdin.write('d');
-      await tick();
-      stdin.write('\x1b[B');
-      await tick();
-      stdin.write('\x1b[A');
-      await tick();
-      expect(lastFrame()).toContain('Session Information');
-    });
-
-    it('asks to open a log first when none is loaded', async () => {
-      const { stdin, lastFrame } = renderApp({ logfile: null });
-      stdin.write('\x1b'); // dismiss the picker to the empty dashboard
-      await tick();
-      stdin.write('d');
-      await tick();
-      expect(lastFrame()).toContain('Open a log file first (p)');
-    });
-  });
-
-  it('opens without a log: placeholder tiles and the built-in picker', () => {
+  it('opens without a log: the built-in picker and a placeholder box', () => {
     const { lastFrame } = renderApp({ logfile: null });
     const frame = lastFrame() ?? '';
     expect(frame).toContain('Open a Zwift log file');
     expect(frame).toContain('Log.txt');
-    expect(frame).toContain('no score');
     expect(frame).toContain('No log open — press p to open one.');
-    expect(frame).toContain('Open a log file to see its details.');
+    expect(frame).toContain('1. Summary');
   });
 
   it('loads the picked file and remembers it as recent', async () => {
     const { stdin, lastFrame } = renderApp({ logfile: null });
     stdin.write('\r'); // enter on the first (only) choice
     await tick();
-    expect(lastFrame()).toContain('Session');
     expect(lastFrame()).toContain('20:54:03 2026-01-07');
     expect(mockMethods.parseFile).toHaveBeenCalledWith(
       join(pickDir, 'Log.txt'),

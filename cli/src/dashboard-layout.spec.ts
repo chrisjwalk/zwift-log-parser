@@ -4,7 +4,6 @@ import {
   MIN_CHART_HEIGHT,
   MIN_TWO_COLUMN_WIDTH,
   dashboardLayout,
-  estimateDetailRows,
 } from './dashboard-layout';
 
 describe('dashboardLayout', () => {
@@ -14,6 +13,7 @@ describe('dashboardLayout', () => {
     expect(layout.chartWidth).toBe(40); // floor(120/2) - 20
     expect(layout.infoColumnWidth).toBe(58); // 120 - 60 - 2
     expect(layout.chartHeight).toBe(21); // 40 - 15 - 4
+    expect(layout.fullChartWidth).toBe(100); // 120 - 20
   });
 
   it('stacks on narrow terminals', () => {
@@ -44,40 +44,11 @@ describe('dashboardLayout', () => {
     const layout = dashboardLayout({ width: 40, height: 10 });
     expect(layout.chartHeight).toBe(MIN_CHART_HEIGHT);
     expect(layout.chartWidth).toBeGreaterThanOrEqual(20);
+    expect(layout.fullChartWidth).toBeGreaterThanOrEqual(20);
   });
 
   it(`never exceeds ${MAX_CHART_HEIGHT} rows on huge terminals`, () => {
     const layout = dashboardLayout({ width: 200, height: 100 });
     expect(layout.chartHeight).toBe(MAX_CHART_HEIGHT);
-  });
-});
-
-describe('estimateDetailRows', () => {
-  const options = { metadata: true, routes: true, fps: true };
-  const counts = {
-    tips: 3,
-    devices: 4,
-    worlds: 2,
-    activities: 3,
-    fpsEntries: 500,
-  };
-
-  it('returns a positive estimate for a populated session', () => {
-    expect(estimateDetailRows(options, counts)).toBeGreaterThan(50);
-  });
-
-  it('grows with worlds and activities', () => {
-    const bigger = estimateDetailRows(options, {
-      ...counts,
-      worlds: 4,
-      activities: 8,
-    });
-    expect(bigger).toBeGreaterThan(estimateDetailRows(options, counts));
-  });
-
-  it('shrinks without fps analysis', () => {
-    expect(estimateDetailRows({ ...options, fps: false }, counts)).toBeLessThan(
-      estimateDetailRows(options, counts),
-    );
   });
 });
