@@ -1,5 +1,5 @@
-import React, { useState, type ReactNode } from 'react';
-import { Box, Text, useInput, useStdout } from 'ink';
+import React, { useEffect, useState, type ReactNode } from 'react';
+import { Box, Text, useInput } from 'ink';
 import * as asciichart from 'asciichart';
 import {
   ZwiftLogParser,
@@ -136,7 +136,25 @@ export function DashboardApp({
   const [status, setStatus] = useState<string | null>(null);
 
   const analysis = useLogAnalysis(file ?? undefined, options, parserFactory);
-  const { stdout } = useStdout();
+  // Live terminal size — subscribe to the real stdout's resize events so
+  // the layout follows window resizes immediately.
+  const [liveSize, setLiveSize] = useState(() => ({
+    columns: process.stdout.columns,
+    rows: process.stdout.rows,
+  }));
+
+  useEffect(() => {
+    const onResize = () => {
+      setLiveSize({
+        columns: process.stdout.columns ?? 80,
+        rows: process.stdout.rows ?? 24,
+      });
+    };
+    process.stdout.on('resize', onResize);
+    return () => {
+      process.stdout.off('resize', onResize);
+    };
+  }, []);
 
   useInput(
     (input, key) => {
@@ -206,8 +224,8 @@ export function DashboardApp({
     );
   }
 
-  const termHeight = terminalSize?.height ?? stdout?.rows ?? 24;
-  const termWidth = terminalSize?.width ?? stdout?.columns ?? 80;
+  const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
+  const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
@@ -558,7 +576,7 @@ export function DashboardApp({
           ) : (
             <>
               {renderChartSection(layout.chartHeight)}
-              {infoSection}
+              {!layout.hideInfo && infoSection}
             </>
           )}
 

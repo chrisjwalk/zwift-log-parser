@@ -472,6 +472,15 @@ describe('DashboardApp', () => {
     expect(frame).toContain('Session');
   });
 
+  it('hides the right cards on very narrow terminals', () => {
+    const { lastFrame } = renderApp({
+      terminalSize: { width: 50, height: 30 },
+    });
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('FPS — whole session');
+    expect(frame).not.toContain('Log Date/Time:');
+  });
+
   it('renders the error state when parsing fails', () => {
     (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockImplementation(
       () => {

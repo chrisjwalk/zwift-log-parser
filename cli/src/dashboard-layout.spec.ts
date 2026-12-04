@@ -19,9 +19,19 @@ describe('dashboardLayout', () => {
   it('stacks on narrow terminals', () => {
     const layout = dashboardLayout({ width: 80, height: 40 });
     expect(layout.twoColumns).toBe(false);
+    expect(layout.hideInfo).toBe(false);
     expect(layout.chartWidth).toBe(60); // 80 - 20
     expect(layout.infoColumnWidth).toBe(80);
     expect(layout.chartHeight).toBe(9); // 40 - 27 - 4
+  });
+
+  it('hides the info cards below the minimum width', () => {
+    const hidden = dashboardLayout({ width: 59, height: 40 });
+    expect(hidden.hideInfo).toBe(true);
+    expect(hidden.twoColumns).toBe(false);
+    expect(hidden.chartWidth).toBe(39); // 59 - 20
+    expect(hidden.chartHeight).toBe(21); // 40 - 15 - 4 — full budget, no stacked info
+    expect(dashboardLayout({ width: 60, height: 40 }).hideInfo).toBe(false);
   });
 
   it(`switches columns at ${MIN_TWO_COLUMN_WIDTH} columns`, () => {

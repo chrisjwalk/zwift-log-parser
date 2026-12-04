@@ -13,6 +13,8 @@ export interface TerminalSize {
 
 export interface DashboardLayout {
   twoColumns: boolean;
+  /** True below the minimum info width — the right cards are omitted. */
+  hideInfo: boolean;
   /** Rows of the active chart (whole-session or drilled-down world). */
   chartHeight: number;
   chartWidth: number;
@@ -22,6 +24,7 @@ export interface DashboardLayout {
 }
 
 export const MIN_TWO_COLUMN_WIDTH = 100;
+export const MIN_INFO_WIDTH = 60;
 export const MIN_CHART_HEIGHT = 4;
 export const MAX_CHART_HEIGHT = 24;
 const MIN_CHART_WIDTH = 20;
@@ -40,10 +43,11 @@ export function dashboardLayout(
   size: TerminalSize,
   tipCount = 0,
 ): DashboardLayout {
-  const twoColumns = size.width >= MIN_TWO_COLUMN_WIDTH;
+  const hideInfo = size.width < MIN_INFO_WIDTH;
+  const twoColumns = !hideInfo && size.width >= MIN_TWO_COLUMN_WIDTH;
   const available =
     size.height -
-    (twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD) -
+    (hideInfo || twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD) -
     tipCount;
   const chartHeight = clamp(
     available - CHART_CHROME,
@@ -60,6 +64,7 @@ export function dashboardLayout(
 
   return {
     twoColumns,
+    hideInfo,
     chartHeight,
     chartWidth,
     fullChartWidth: Math.max(MIN_CHART_WIDTH, size.width - 20),
