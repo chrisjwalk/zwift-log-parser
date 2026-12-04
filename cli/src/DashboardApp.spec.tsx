@@ -200,16 +200,22 @@ describe('DashboardApp', () => {
     it('w cycles from the whole session through each world and back', async () => {
       const { stdin, lastFrame } = renderApp();
       expect(lastFrame()).toContain('FPS — whole session');
+      expect(lastFrame()).not.toContain('London Avg FPS');
       stdin.write('w');
       await tick();
       expect(lastFrame()).toContain('📍 London');
       expect(lastFrame()).toContain('w next · esc back');
+      // the hero tiles follow the drill-down
+      expect(lastFrame()).toContain('London Avg FPS');
+      expect(lastFrame()).toContain('London P1 FPS');
       stdin.write('w');
       await tick();
       expect(lastFrame()).toContain('📍 Video');
+      expect(lastFrame()).toContain('Video Avg FPS');
       stdin.write('w');
       await tick();
       expect(lastFrame()).toContain('FPS — whole session');
+      expect(lastFrame()).not.toContain('London Avg FPS');
     });
 
     it('jumps straight to a world with its number', async () => {

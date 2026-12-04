@@ -269,6 +269,9 @@ export function DashboardApp({
   const chartStats = activeWorld
     ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
     : sessionFps;
+  const tileStats = activeWorld ? chartStats : sessionFps;
+  const tileLabel = (label: string): string =>
+    activeWorld ? `${activeWorld[0]} ${label}` : label;
   const chartTitle = activeWorld
     ? `📍 ${activeWorld[0]}`
     : 'FPS — whole session';
@@ -442,18 +445,18 @@ export function DashboardApp({
           color={scoreColor(analysis)}
         />
         <HeroTile
-          value={hasFps ? sessionFps.avg.toFixed(1) : '—'}
-          label="Avg FPS"
+          value={hasFps ? tileStats.avg.toFixed(1) : '—'}
+          label={tileLabel('Avg FPS')}
           color="cyan"
         />
         <HeroTile
-          value={hasFps ? String(Math.round(sessionFps.p1)) : '—'}
-          label="P1 FPS"
+          value={hasFps ? String(Math.round(tileStats.p1)) : '—'}
+          label={tileLabel('P1 FPS')}
           color="yellow"
         />
         <HeroTile
-          value={hasFps ? String(Math.round(sessionFps.p95)) : '—'}
-          label="P95 FPS"
+          value={hasFps ? String(Math.round(tileStats.p95)) : '—'}
+          label={tileLabel('P95 FPS')}
           color="cyan"
         />
       </Box>
