@@ -17,21 +17,29 @@ export interface DashboardLayout {
 }
 
 export const MIN_TWO_COLUMN_WIDTH = 100;
-export const MIN_CHART_HEIGHT = 8;
+export const MIN_CHART_HEIGHT = 6;
 export const MAX_CHART_HEIGHT = 24;
 const MIN_CHART_WIDTH = 20;
-/** header + hero row + tips + footer ≈ fixed rows around the chart */
-const TWO_COLUMN_OVERHEAD = 10;
-const STACKED_OVERHEAD = 17;
+/**
+ * Fixed rows around the chart: banner + file line + hero tiles + chart box
+ * chrome + footer + margins. Tips are added by the caller (one row each).
+ */
+const TWO_COLUMN_OVERHEAD = 14;
+const STACKED_OVERHEAD = 26;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function dashboardLayout(size: TerminalSize): DashboardLayout {
+export function dashboardLayout(
+  size: TerminalSize,
+  tipCount = 0,
+): DashboardLayout {
   const twoColumns = size.width >= MIN_TWO_COLUMN_WIDTH;
   const chartHeight = clamp(
-    size.height - (twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD),
+    size.height -
+      (twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD) -
+      tipCount,
     MIN_CHART_HEIGHT,
     MAX_CHART_HEIGHT,
   );

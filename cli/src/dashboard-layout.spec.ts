@@ -20,7 +20,13 @@ describe('dashboardLayout', () => {
     expect(layout.twoColumns).toBe(false);
     expect(layout.chartWidth).toBe(60); // 80 - 20
     expect(layout.infoColumnWidth).toBe(80);
-    expect(layout.chartHeight).toBe(23); // 40 - 17
+    expect(layout.chartHeight).toBe(14); // 40 - 26
+  });
+
+  it('shrinks the chart to make room for diagnostic tips', () => {
+    expect(dashboardLayout({ width: 120, height: 30 }, 0).chartHeight).toBe(16);
+    expect(dashboardLayout({ width: 120, height: 30 }, 3).chartHeight).toBe(13);
+    expect(dashboardLayout({ width: 120, height: 30 }, 6).chartHeight).toBe(10);
   });
 
   it(`switches columns at ${MIN_TWO_COLUMN_WIDTH} columns`, () => {

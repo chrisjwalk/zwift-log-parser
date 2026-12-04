@@ -157,6 +157,7 @@ export function DashboardApp({
       width: stdout?.columns ?? 80,
       height: stdout?.rows ?? 24,
     },
+    analysis.diagnosis?.tips.length ?? 0,
   );
 
   // Placeholder mode never asks the parser for stats — no log, no chart.
