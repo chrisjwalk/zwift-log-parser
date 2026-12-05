@@ -6,6 +6,7 @@ import {
   ZwiftLogParser,
   diagnoseSession,
   loadRecentLogs,
+  saveConfig,
   saveRecentLog,
 } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
@@ -121,7 +122,8 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   );
 }
 
-const HELP_LINE = 'q quit · 1-4 view · a-z world · p open · r report · j JSON';
+const HELP_LINE =
+  'q quit · 1-4 view · a-z world · l live · p open · r report · j JSON';
 
 export function DashboardApp({
   logfile,
@@ -142,6 +144,7 @@ export function DashboardApp({
   const [tab, setTab] = useState<TabId>('summary');
   const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
   const [status, setStatus] = useState<string | null>(null);
+  const [watching, setWatching] = useState(watch);
 
   const [revision, setRevision] = useState(0);
   const [liveInfo, setLiveInfo] = useState<string | null>(null);
@@ -150,7 +153,7 @@ export function DashboardApp({
   // Polling beats fs.watch here — reliable across WSL/Windows mounts, and
   // parsing a full log costs milliseconds.
   useEffect(() => {
-    if (!watch || !file) return;
+    if (!watching || !file) return;
     let lastSize = -1;
     let lastMtimeMs = -1;
     const check = () => {
@@ -175,7 +178,7 @@ export function DashboardApp({
     return () => {
       clearInterval(timer);
     };
-  }, [watch, file]);
+  }, [watching, file]);
 
   const analysis = useLogAnalysis(
     file ?? undefined,
@@ -212,6 +215,14 @@ export function DashboardApp({
       if (key.meta) return;
       if (input === 'q') {
         onExit();
+        return;
+      }
+      if (input === 'l') {
+        if (!file) {
+          setStatus('Open a log file first (p)');
+          return;
+        }
+        setWatching((value) => !value);
         return;
       }
       if (input === 'p') {
@@ -380,6 +391,11 @@ export function DashboardApp({
             }}
             onCancel={() => setPickerOpen(false)}
             onQuit={onExit}
+            onSetDefaultDir={(dir) => {
+              saveConfig({ logsDir: dir });
+              setPickerOpen(false);
+              setStatus(`Default logs directory set to ${dir}`);
+            }}
           />
         </Box>
         {status && (
@@ -576,6 +592,28 @@ export function DashboardApp({
     </Box>
   );
 
+  const launcherCard = (
+    <SectionCard title="Launcher">
+      <FieldRow
+        label="Launcher Version:"
+        value={analysis.launcherStats.launcherVersion}
+      />
+      <FieldRow
+        label="Update Checks:"
+        value={String(analysis.launcherStats.updateChecks)}
+      />
+      <FieldRow
+        label="Last Activity:"
+        value={analysis.launcherStats.lastEventTime}
+      />
+      <Text dimColor>
+        {'  '}
+        This is the launcher's own log (updates and patching) — not a ride
+        session.
+      </Text>
+    </SectionCard>
+  );
+
   const sessionCard = (
     <SectionCard title="Session">
       <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
@@ -705,7 +743,9 @@ export function DashboardApp({
 
   const sectionView =
     tab === 'session'
-      ? sessionCard
+      ? analysis.launcherStats.isLauncherLog
+        ? launcherCard
+        : sessionCard
       : tab === 'network'
         ? networkCard
         : devicesCard;
@@ -722,8 +762,8 @@ export function DashboardApp({
             {file} · {metadata?.logTime ?? ''}
           </Text>
         )}
-        {watch && <Text color="green"> ● live</Text>}
-        {watch && liveInfo && <Text dimColor> · {liveInfo}</Text>}
+        {watching && <Text color="green"> ● live</Text>}
+        {watching && liveInfo && <Text dimColor> · {liveInfo}</Text>}
       </Text>
       {navStrip}
 

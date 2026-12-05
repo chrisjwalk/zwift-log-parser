@@ -33,10 +33,12 @@ export function resolveStartDir(
   startDir: string | undefined,
   homeDir: string,
   cwd: string,
-  defaultLogDirOverride?: string,
+  configuredDir?: string,
 ): string {
   if (startDir) return startDir;
-  const zwiftLogs = defaultLogDirOverride ?? defaultLogsDir(homeDir);
+  // a user-configured logs directory wins over the Zwift default
+  if (configuredDir && fs.existsSync(configuredDir)) return configuredDir;
+  const zwiftLogs = defaultLogsDir(homeDir);
   return fs.existsSync(zwiftLogs) ? zwiftLogs : cwd;
 }
 

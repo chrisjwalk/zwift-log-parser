@@ -70,6 +70,9 @@ describe('DashboardApp', () => {
       parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseAntRxFails: vi.fn().mockReturnValue([]),
       parseUdpMetrics: vi.fn().mockReturnValue([]),
+      parseLauncherLog: vi
+        .fn()
+        .mockReturnValue({ isLauncherLog: false, updateChecks: 0 }),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
@@ -239,6 +242,43 @@ describe('DashboardApp', () => {
     expect(frame).not.toContain('┤');
   });
 
+  it('l toggles live mode from the dashboard', async () => {
+    const { stdin, lastFrame } = renderApp();
+    expect(lastFrame()).not.toContain('● live');
+    stdin.write('l');
+    await tick();
+    expect(lastFrame()).toContain('● live');
+    stdin.write('l');
+    await tick();
+    expect(lastFrame()).not.toContain('● live');
+  });
+
+  it('asks to open a log before enabling live mode', async () => {
+    const { stdin, lastFrame } = renderApp({ logfile: null });
+    stdin.write('\x1b'); // dismiss the picker
+    await tick();
+    stdin.write('l');
+    await tick();
+    expect(lastFrame()).toContain('Open a log file first (p)');
+  });
+
+  it('shows the launcher card when a launcher log is opened', async () => {
+    (mockMethods.parseLauncherLog as ReturnType<typeof vi.fn>).mockReturnValue({
+      isLauncherLog: true,
+      launcherVersion: '1.1.18',
+      updateChecks: 18,
+      lastEventTime: '11:44:43',
+    });
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('2');
+    await tick();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Launcher');
+    expect(frame).toContain('1.1.18');
+    expect(frame).toContain('18');
+    expect(frame).not.toContain('Game Version:');
+  });
+
   it('watches the log and re-parses when it changes', async () => {
     const logPath = join(pickDir, 'Live.txt');
     writeFileSync(logPath, 'content');
@@ -265,7 +305,7 @@ describe('DashboardApp', () => {
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
-      'q quit · 1-4 view · a-z world · p open · r report · j JSON',
+      'q quit · 1-4 view · a-z world · l live · p open · r report · j JSON',
     );
   });
 

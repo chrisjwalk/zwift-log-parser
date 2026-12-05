@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import * as os from 'os';
-import { buildPickerChoices, resolveStartDir } from '@zwift-log-parser/core';
+import {
+  buildPickerChoices,
+  loadConfig,
+  resolveStartDir,
+} from '@zwift-log-parser/core';
 
 // ---------------------------------------------------------------------------
 // Built-in log picker: lives inside the dashboard, so the app never hands
@@ -18,7 +22,11 @@ interface LogPickerProps {
   onPick: (logfile: string) => void;
   onCancel: () => void;
   onQuit: () => void;
+  /** Save the current directory as the default logs directory. */
+  onSetDefaultDir?: (dir: string) => void;
 }
+
+export const SET_DEFAULT_DIR = '__set_default_dir__';
 
 export function LogPicker({
   startDir,
@@ -26,9 +34,16 @@ export function LogPicker({
   onPick,
   onCancel,
   onQuit,
+  onSetDefaultDir,
 }: LogPickerProps) {
   const initialDir = useMemo(
-    () => resolveStartDir(startDir, os.homedir(), process.cwd()),
+    () =>
+      resolveStartDir(
+        startDir,
+        os.homedir(),
+        process.cwd(),
+        loadConfig().logsDir,
+      ),
     [startDir],
   );
   const [currentDir, setCurrentDir] = useState(initialDir);
@@ -59,6 +74,10 @@ export function LogPicker({
       if (key.return) {
         const choice = choices[clamped];
         if (!choice) return;
+        if (choice.path === SET_DEFAULT_DIR) {
+          onSetDefaultDir?.(currentDir);
+          return;
+        }
         if (choice.directory) {
           setCurrentDir(choice.path);
           setQuery('');
@@ -69,6 +88,10 @@ export function LogPicker({
       }
       if (key.escape) {
         onCancel();
+        return;
+      }
+      if (input === 's' && onSetDefaultDir) {
+        onSetDefaultDir(currentDir);
         return;
       }
       if (input === 'q') {
@@ -112,6 +135,11 @@ export function LogPicker({
       {choices.length === 0 && (
         <Text color="yellow">
           No matching logs — type a path like /logs/Log.txt to open it.
+        </Text>
+      )}
+      {onSetDefaultDir && (
+        <Text dimColor>
+          s: set this directory as the default logs directory
         </Text>
       )}
       {choices.slice(0, PICKER_VISIBLE_ROWS).map((choice, i) => (

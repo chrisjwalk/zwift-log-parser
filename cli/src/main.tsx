@@ -247,6 +247,7 @@ const main = async (): Promise<void> => {
     React.createElement(DashboardApp, {
       logfile: logfile ?? null,
       watch: options.watch,
+      pickerStartDir: options.logsDir,
       options: tuiOptions,
       version: appVersion,
       onExit: () => {

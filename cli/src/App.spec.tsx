@@ -35,6 +35,9 @@ describe('App', () => {
       parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseAntRxFails: vi.fn().mockReturnValue([]),
       parseUdpMetrics: vi.fn().mockReturnValue([]),
+      parseLauncherLog: vi
+        .fn()
+        .mockReturnValue({ isLauncherLog: false, updateChecks: 0 }),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
