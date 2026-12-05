@@ -50,11 +50,19 @@ describe('dashboardLayout', () => {
     expect(dashboardLayout({ width: 120, height: 30 }, 6).chartHeight).toBe(5);
   });
 
-  it(`never goes below ${MIN_CHART_HEIGHT} rows on tiny terminals`, () => {
+  it('collapses the chart to zero on tiny terminals instead of forcing a minimum', () => {
     const layout = dashboardLayout({ width: 40, height: 10 });
-    expect(layout.chartHeight).toBe(MIN_CHART_HEIGHT);
+    expect(layout.chartHeight).toBe(0);
     expect(layout.chartWidth).toBeGreaterThanOrEqual(20);
     expect(layout.fullChartWidth).toBeGreaterThanOrEqual(20);
+  });
+
+  it('keeps at least the minimum usable chart height when there is room', () => {
+    expect(dashboardLayout({ width: 120, height: 24 }, 3).chartHeight).toBe(2);
+    expect(
+      dashboardLayout({ width: 120, height: 24 }, 3).chartHeight <
+        MIN_CHART_HEIGHT,
+    ).toBe(true);
   });
 
   it(`never exceeds ${MAX_CHART_HEIGHT} rows on huge terminals`, () => {

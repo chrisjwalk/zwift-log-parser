@@ -49,11 +49,9 @@ export function dashboardLayout(
     size.height -
     (hideInfo || twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD) -
     tipCount;
-  const chartHeight = clamp(
-    available - CHART_CHROME,
-    MIN_CHART_HEIGHT,
-    MAX_CHART_HEIGHT,
-  );
+  // No forced minimum — when the terminal leaves no room, the caller hides
+  // the chart instead of pushing the footer off screen.
+  const chartHeight = clamp(available - CHART_CHROME, 0, MAX_CHART_HEIGHT);
 
   const leftWidth = Math.floor(size.width / 2);
   // 20 = y-axis label (~14) + box border/padding (4) + asciichart edge slack

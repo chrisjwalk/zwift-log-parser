@@ -190,6 +190,39 @@ describe('DashboardApp', () => {
     expect(lastFrame()).toContain('3 TCP disconnects');
   });
 
+  it('caps the tips at three with a +N more line', () => {
+    (mockMethods.calculateFpsStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        avg: 55,
+        min: 40,
+        max: 60,
+        p1: 30,
+        p95: 59,
+        count: 610,
+      },
+    );
+    (mockMethods.parseNetworkStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        tcpDisconnects: 3,
+        udpTimeouts: 3,
+      },
+    );
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('+2 more tips');
+    // the footer still fits below the capped tips
+    expect(frame).toContain('q quit · 1-4 view');
+  });
+
+  it('hides the chart with a note when the terminal leaves no room', () => {
+    const { lastFrame } = renderApp({
+      terminalSize: { width: 120, height: 16 },
+    });
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Not enough room for the chart');
+    expect(frame).not.toContain('┤');
+  });
+
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(

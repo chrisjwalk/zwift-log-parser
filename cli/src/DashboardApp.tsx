@@ -14,7 +14,11 @@ import {
   TIP_COLORS,
 } from './components/DiagnosticsPanel.js';
 import { LogPicker } from './components/LogPicker.js';
-import { dashboardLayout, type TerminalSize } from './dashboard-layout.js';
+import {
+  MIN_CHART_HEIGHT,
+  dashboardLayout,
+  type TerminalSize,
+} from './dashboard-layout.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
@@ -257,10 +261,17 @@ export function DashboardApp({
         })
       : undefined;
   const activeDiagnosis = worldDiagnosis ?? analysis.diagnosis;
+  // Cap the tip list so the footer always fits — the rest collapse into
+  // one "+N more" line.
+  const MAX_TIPS = 3;
+  const allTips = activeDiagnosis?.tips ?? [];
+  const visibleTips = allTips.slice(0, MAX_TIPS);
+  const hiddenTipCount = allTips.length - visibleTips.length;
+  const tipRows = visibleTips.length + (hiddenTipCount > 0 ? 1 : 0);
 
   const layout = dashboardLayout(
     terminalSize ?? { width: termWidth, height: termHeight },
-    activeDiagnosis?.tips.length ?? 0,
+    tipRows,
   );
 
   // The picker is a modal — nothing else renders while it is open
@@ -323,21 +334,27 @@ export function DashboardApp({
       </Text>
       {hasFps ? (
         <>
-          <Text color={activeWorld ? 'magenta' : 'cyan'}>
-            {asciichart.plot(
-              [
-                analysis.parser.downsampleData(
-                  chartData,
-                  activeWorld ? layout.fullChartWidth : layout.chartWidth,
-                ),
-              ],
-              {
-                height: chartHeight,
-                min: Math.floor(chartStats.min) - 5,
-                max: Math.ceil(chartStats.max) + 5,
-              },
-            )}
-          </Text>
+          {chartHeight < MIN_CHART_HEIGHT ? (
+            <Text color="yellow">
+              Not enough room for the chart — make the terminal taller.
+            </Text>
+          ) : (
+            <Text color={activeWorld ? 'magenta' : 'cyan'}>
+              {asciichart.plot(
+                [
+                  analysis.parser.downsampleData(
+                    chartData,
+                    activeWorld ? layout.fullChartWidth : layout.chartWidth,
+                  ),
+                ],
+                {
+                  height: chartHeight,
+                  min: Math.floor(chartStats.min) - 5,
+                  max: Math.ceil(chartStats.max) + 5,
+                },
+              )}
+            </Text>
+          )}
           {activeWorld ? (
             <Text dimColor>
               {analysis.parser.calculateDuration(
@@ -607,13 +624,15 @@ export function DashboardApp({
             </>
           )}
 
-          {activeDiagnosis &&
-            activeDiagnosis.tips.map((tip) => (
-              <Text key={tip.text}>
-                {tip.icon}{' '}
-                <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
-              </Text>
-            ))}
+          {visibleTips.map((tip) => (
+            <Text key={tip.text}>
+              {tip.icon}{' '}
+              <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
+            </Text>
+          ))}
+          {hiddenTipCount > 0 && (
+            <Text dimColor>+{hiddenTipCount} more tips in the full report</Text>
+          )}
         </>
       )}
 
