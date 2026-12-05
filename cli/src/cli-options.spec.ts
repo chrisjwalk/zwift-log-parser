@@ -14,6 +14,7 @@ describe('createProgram', () => {
       '--static',
       '--watch',
       '--logs-dir',
+      '--activities-dir',
     ]) {
       expect(longs).toContain(expected);
     }

@@ -2,6 +2,7 @@ import {
   ZwiftLogParser,
   generateComparisonReportHtml,
   loadConfig,
+  resolveActivitiesDir,
   saveConfig,
   summarizeLog,
 } from '@zwift-log-parser/core';
@@ -59,6 +60,7 @@ const main = async (): Promise<void> => {
     static: boolean;
     watch: boolean;
     logsDir?: string;
+    activitiesDir?: string;
   }>();
   const tuiOptions = {
     fps: options.fps,
@@ -74,11 +76,14 @@ const main = async (): Promise<void> => {
     fs.existsSync(reportTarget) &&
     fs.statSync(reportTarget).isDirectory();
 
-  // --logs-dir persists: future bare launches use the same directory.
-  // --watch persists too — the dashboard starts in live mode next time.
-  if (options.logsDir || options.watch) {
+  // --logs-dir and --activities-dir persist: future bare launches use the
+  // same directories. --watch persists too — live mode next time.
+  if (options.logsDir || options.watch || options.activitiesDir) {
     saveConfig({
       ...(options.logsDir ? { logsDir: options.logsDir } : {}),
+      ...(options.activitiesDir
+        ? { activitiesDir: options.activitiesDir }
+        : {}),
       ...(options.watch ? { watch: true } : {}),
     });
   }
@@ -254,6 +259,10 @@ const main = async (): Promise<void> => {
       watch: options.watch,
       pickerStartDir: options.logsDir,
       logsDir: options.logsDir ?? loadConfig().logsDir,
+      activitiesDir: resolveActivitiesDir(
+        options.logsDir,
+        options.activitiesDir ?? loadConfig().activitiesDir,
+      ),
       options: tuiOptions,
       version: appVersion,
       onExit: () => {
