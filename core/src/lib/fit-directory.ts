@@ -23,12 +23,13 @@ export function resolveActivitiesDir(
     const sibling = join(logsDir, '..', 'Activities');
     if (existsSync(sibling)) return sibling;
     // older installs kept activities under Documents while logs stayed in
-    // AppData — derive across the profile
-    const derived = logsDir.replace(
-      /AppData\/Local\/Zwift\/?.*$/,
-      'Documents/Zwift/Activities',
-    );
-    if (derived !== logsDir && existsSync(derived)) return derived;
+    // AppData — derive across the profile (pure scanning, no regex)
+    const marker = 'AppData/Local/Zwift';
+    const markerAt = logsDir.indexOf(marker);
+    if (markerAt >= 0) {
+      const derived = `${logsDir.slice(0, markerAt)}Documents/Zwift/Activities`;
+      if (existsSync(derived)) return derived;
+    }
   }
   const standard = join(homedir(), 'Documents', 'Zwift', 'Activities');
   if (existsSync(standard)) return standard;
