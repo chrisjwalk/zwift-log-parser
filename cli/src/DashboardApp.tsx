@@ -244,9 +244,13 @@ export function DashboardApp({
   const chartStats = activeWorld
     ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
     : sessionFps;
+  // The overall chart draws the same video-filtered samples the tiles and
+  // score use — a world's own chart (b/c keys) still shows everything.
   const chartData = activeWorld
     ? activeWorld[1].fps
-    : entries.map((e) => e.fps);
+    : (analysis.content ? analysis.performanceEntries : []).map(
+        (entry) => entry.fps,
+      );
   const tileStats = activeWorld ? chartStats : sessionFps;
   const tileLabel = (label: string): string =>
     activeWorld ? `${activeWorld[0]} ${label}` : label;

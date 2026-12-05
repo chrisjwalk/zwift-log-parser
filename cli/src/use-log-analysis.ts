@@ -38,6 +38,7 @@ export type LogAnalysis =
        *  video worlds. */
       videoExcludedSamples: number;
       performanceFps: ReturnType<ZwiftLogParser['calculateFpsStats']>;
+      performanceEntries: ReturnType<ZwiftLogParser['parseFPSLines']>;
     })
   | (LogAnalysisBase & {
       error: string;
@@ -61,6 +62,7 @@ export type LoadedOrErrorAnalysis =
        *  video worlds. */
       videoExcludedSamples: number;
       performanceFps: ReturnType<ZwiftLogParser['calculateFpsStats']>;
+      performanceEntries: ReturnType<ZwiftLogParser['parseFPSLines']>;
     })
   | (LogAnalysisBase & {
       error: string;
@@ -164,6 +166,7 @@ export function useLogAnalysis(
         performanceFps: parser.calculateFpsStats(
           performanceEntries.map((entry) => entry.fps),
         ),
+        performanceEntries,
       };
     } catch (error) {
       return {
