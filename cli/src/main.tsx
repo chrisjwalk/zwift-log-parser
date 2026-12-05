@@ -253,6 +253,7 @@ const main = async (): Promise<void> => {
       logfile: logfile ?? null,
       watch: options.watch,
       pickerStartDir: options.logsDir,
+      logsDir: options.logsDir ?? loadConfig().logsDir,
       options: tuiOptions,
       version: appVersion,
       onExit: () => {
