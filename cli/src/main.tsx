@@ -5,7 +5,7 @@ import {
 } from '@zwift-log-parser/core';
 import type { ComparisonSession } from '@zwift-log-parser/core';
 import chalk from 'chalk';
-import { Command } from 'commander';
+import { createProgram } from './cli-options.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { render } from 'ink';
@@ -38,35 +38,12 @@ const main = async (): Promise<void> => {
     }
   }
 
-  const program = new Command();
-
-  program
-    .name('zwift-log-parser')
-    .description(
-      'Parse and analyze Zwift activity log files with FPS metrics and route information',
-    )
-    .version(appVersion)
-    .argument('[logfile]', 'path to Zwift log file to parse')
-    .option('--no-fps', 'skip FPS analysis and graphs')
-    .option('--no-routes', 'skip route/activity information')
-    .option('--no-metadata', 'skip session and system metadata')
-    .option('--json', 'output results as JSON instead of formatted text')
-    .option(
-      '--report [path]',
-      'generate a standalone HTML report (pass a directory for a multi-log comparison)',
-    )
-    .option(
-      '--static',
-      'render the TUI once and exit (non-interactive, for scripts and CI)',
-    )
-    .option('--watch', 'live mode — re-parse the log as Zwift writes to it')
-    .option('--logs-dir <path>', 'default directory for the file picker')
-    .showHelpAfterError(true)
-    .configureOutput({
-      outputError: (str, write) => {
-        write(chalk.red.bold('\n✗ ') + chalk.red(str.trim()) + '\n');
-      },
-    });
+  const program = createProgram(appVersion);
+  program.showHelpAfterError(true).configureOutput({
+    outputError: (str, write) => {
+      write(chalk.red.bold('\n✗ ') + chalk.red(str.trim()) + '\n');
+    },
+  });
 
   program.parse();
 
