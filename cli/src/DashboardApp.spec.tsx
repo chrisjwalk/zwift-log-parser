@@ -125,6 +125,7 @@ describe('DashboardApp', () => {
         terminalSize={{ width: 120, height: 40 }}
         pickerStartDir={pickDir}
         recentLogsPath={recentFile}
+        configFile={recentFile}
         {...overrides}
       />,
     );
@@ -240,6 +241,19 @@ describe('DashboardApp', () => {
     const frame = lastFrame() ?? '';
     expect(frame).toContain('Not enough room for the chart');
     expect(frame).not.toContain('┤');
+  });
+
+  it('l persists the live preference to the config', async () => {
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('l');
+    await tick();
+    expect(lastFrame()).toContain('● live');
+    const saved = JSON.parse(readFileSync(recentFile, 'utf-8'));
+    expect(saved.watch).toBe(true);
+    stdin.write('l');
+    await tick();
+    const saved2 = JSON.parse(readFileSync(recentFile, 'utf-8'));
+    expect(saved2.watch).toBe(false);
   });
 
   it('l toggles live mode from the dashboard', async () => {

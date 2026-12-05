@@ -5,6 +5,7 @@ import * as asciichart from 'asciichart';
 import {
   ZwiftLogParser,
   diagnoseSession,
+  loadConfig,
   loadRecentLogs,
   saveConfig,
   saveRecentLog,
@@ -64,6 +65,8 @@ interface DashboardAppProps {
   watch?: boolean;
   /** Poll interval for live mode (test seam). @default 2000 */
   watchIntervalMs?: number;
+  /** Config file path (test seam). */
+  configFile?: string;
 }
 
 interface HeroTileProps {
@@ -138,13 +141,16 @@ export function DashboardApp({
   recentLogsPath,
   watch = false,
   watchIntervalMs = 2000,
+  configFile,
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
   const [pickerOpen, setPickerOpen] = useState(logfile === null);
   const [tab, setTab] = useState<TabId>('summary');
   const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
   const [status, setStatus] = useState<string | null>(null);
-  const [watching, setWatching] = useState(watch);
+  const [watching, setWatching] = useState(
+    () => watch || loadConfig(configFile).watch === true,
+  );
 
   const [revision, setRevision] = useState(0);
   const [liveInfo, setLiveInfo] = useState<string | null>(null);
@@ -222,7 +228,11 @@ export function DashboardApp({
           setStatus('Open a log file first (p)');
           return;
         }
-        setWatching((value) => !value);
+        setWatching((value) => {
+          const next = !value;
+          saveConfig({ watch: next }, configFile);
+          return next;
+        });
         return;
       }
       if (input === 'p') {

@@ -11,6 +11,8 @@ import * as path from 'path';
 export interface ZlpConfig {
   /** Default directory the file picker opens in. */
   logsDir?: string;
+  /** Start the dashboard in live mode. */
+  watch?: boolean;
 }
 
 export function configPath(homeDir: string = os.homedir()): string {
@@ -25,6 +27,9 @@ export function loadConfig(filePath: string = configPath()): ZlpConfig {
     const config: ZlpConfig = {};
     if (typeof record.logsDir === 'string' && record.logsDir.length > 0) {
       config.logsDir = record.logsDir;
+    }
+    if (typeof record.watch === 'boolean') {
+      config.watch = record.watch;
     }
     return config;
   } catch {

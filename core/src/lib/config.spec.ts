@@ -29,6 +29,11 @@ describe('config persistence', () => {
     expect(loadConfig(file)).toEqual({});
   });
 
+  it('round-trips the watch preference', () => {
+    saveConfig({ watch: true }, file);
+    expect(loadConfig(file)).toEqual({ watch: true });
+  });
+
   it('round-trips the logs directory', () => {
     saveConfig({ logsDir: '/mnt/c/Users/Test/Zwift/logs' }, file);
     expect(loadConfig(file)).toEqual({

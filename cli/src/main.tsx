@@ -75,8 +75,12 @@ const main = async (): Promise<void> => {
     fs.statSync(reportTarget).isDirectory();
 
   // --logs-dir persists: future bare launches use the same directory.
-  if (options.logsDir) {
-    saveConfig({ logsDir: options.logsDir });
+  // --watch persists too — the dashboard starts in live mode next time.
+  if (options.logsDir || options.watch) {
+    saveConfig({
+      ...(options.logsDir ? { logsDir: options.logsDir } : {}),
+      ...(options.watch ? { watch: true } : {}),
+    });
   }
 
   // With a configured logs directory, a bare interactive launch opens the
