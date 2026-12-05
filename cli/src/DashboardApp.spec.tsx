@@ -342,12 +342,12 @@ describe('DashboardApp', () => {
       // the hero tiles follow the drill-down, score and grade included
       expect(lastFrame()).toContain('London Avg FPS');
       expect(lastFrame()).toContain('London P1 FPS');
-      expect(lastFrame()).toContain('London · B · Strong');
+      expect(lastFrame()).toContain('score 86 B');
       stdin.write('c'); // Video
       await tick();
       expect(lastFrame()).toContain('📍 Video');
       expect(lastFrame()).toContain('Video Avg FPS');
-      expect(lastFrame()).toContain('Video · B · Strong');
+      expect(lastFrame()).toContain('score 86 B');
     });
 
     it('world letters work from any tab and land on the summary', async () => {
@@ -527,7 +527,6 @@ describe('DashboardApp', () => {
     );
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain('No FPS entries found');
-    expect(lastFrame()).toContain('no score');
   });
 
   it('renders the stacked layout on narrow terminals', () => {

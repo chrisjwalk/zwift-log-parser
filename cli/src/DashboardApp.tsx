@@ -304,7 +304,7 @@ export function DashboardApp({
   }
 
   const navStrip = (
-    <Box marginTop={1} marginBottom={1}>
+    <Box>
       {TABS.map((entry, i) => (
         <Text key={entry.id}>
           {i > 0 && '  '}
@@ -316,6 +316,28 @@ export function DashboardApp({
           </Text>
         </Text>
       ))}
+      {worlds.length > 1 && (
+        <Text>
+          {'   Worlds  '}
+          <Text
+            color={worldIndex === -1 ? 'magenta' : undefined}
+            bold={worldIndex === -1}
+          >
+            a All
+          </Text>
+          {worlds.map(([worldName], i) => (
+            <Text key={worldName}>
+              {'  '}
+              <Text
+                color={i === worldIndex ? 'magenta' : undefined}
+                bold={i === worldIndex}
+              >
+                {String.fromCharCode(97 + i + 1)} {worldName}
+              </Text>
+            </Text>
+          ))}
+        </Text>
+      )}
     </Box>
   );
 
@@ -364,8 +386,10 @@ export function DashboardApp({
               · Min {Math.round(chartStats.min)} · P1{' '}
               {Math.round(chartStats.p1)} · Avg {chartStats.avg.toFixed(1)} ·
               P95 {Math.round(chartStats.p95)} · Max{' '}
-              {Math.round(chartStats.max)} · {chartStats.count} samples · esc
-              back
+              {Math.round(chartStats.max)} · {chartStats.count} samples
+              {activeDiagnosis &&
+                ` · score ${activeDiagnosis.score} ${activeDiagnosis.grade}`}{' '}
+              · esc back
             </Text>
           ) : (
             <Text dimColor>
@@ -436,6 +460,32 @@ export function DashboardApp({
               {world.name} — {world.activities.map((a) => a.name).join(' · ')}
             </Text>
           ))}
+        </SectionCard>
+      )}
+      {activeDiagnosis && (
+        <SectionCard title="Diagnostics">
+          <Text>
+            {'  '}
+            <Text
+              bold
+              color={TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]}
+            >
+              {activeDiagnosis.score}
+            </Text>
+            <Text dimColor> / 100 · </Text>
+            <Text color={TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]}>
+              {activeDiagnosis.grade} · {GRADE_LABELS[activeDiagnosis.grade]}
+            </Text>
+          </Text>
+          {visibleTips.map((tip) => (
+            <Text key={tip.text}>
+              {tip.icon}{' '}
+              <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
+            </Text>
+          ))}
+          {hiddenTipCount > 0 && (
+            <Text dimColor>+{hiddenTipCount} more tips in the full report</Text>
+          )}
         </SectionCard>
       )}
       {!loaded && <Text dimColor>Open a log file to see its details.</Text>}
@@ -528,12 +578,17 @@ export function DashboardApp({
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>
-      <Banner version={version} />
-      {file && (
-        <Text dimColor>
-          {file} · {metadata?.logTime ?? ''}
+      <Text>
+        <Text color="cyan" bold>
+          🚴 Zwift Log Parser v{version}
         </Text>
-      )}
+        {file && (
+          <Text dimColor>
+            {' · '}
+            {file} · {metadata?.logTime ?? ''}
+          </Text>
+        )}
+      </Text>
       {navStrip}
 
       {!loaded ? (
@@ -551,20 +606,7 @@ export function DashboardApp({
         sectionView
       ) : (
         <>
-          <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
-            <HeroTile
-              value={activeDiagnosis ? String(activeDiagnosis.score) : '—'}
-              label={
-                activeDiagnosis
-                  ? `${activeWorld ? `${activeWorld[0]} · ` : ''}${activeDiagnosis.grade} · ${GRADE_LABELS[activeDiagnosis.grade]}`
-                  : 'no score'
-              }
-              color={
-                activeDiagnosis
-                  ? TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]
-                  : 'gray'
-              }
-            />
+          <Box flexDirection="row" flexWrap="wrap">
             <HeroTile
               value={hasFps ? tileStats.avg.toFixed(1) : '—'}
               label={tileLabel('Avg FPS')}
@@ -582,34 +624,6 @@ export function DashboardApp({
             />
           </Box>
 
-          {worlds.length > 1 && (
-            <Box marginBottom={1}>
-              <Text bold dimColor>
-                Worlds
-              </Text>
-              <Text key="all">
-                {'  '}
-                <Text
-                  color={worldIndex === -1 ? 'magenta' : undefined}
-                  bold={worldIndex === -1}
-                >
-                  a All
-                </Text>
-              </Text>
-              {worlds.map(([worldName], i) => (
-                <Text key={worldName}>
-                  {'  '}
-                  <Text
-                    color={i === worldIndex ? 'magenta' : undefined}
-                    bold={i === worldIndex}
-                  >
-                    {String.fromCharCode(97 + i + 1)} {worldName}
-                  </Text>
-                </Text>
-              ))}
-            </Box>
-          )}
-
           {activeWorld ? (
             renderChartSection(layout.chartHeight)
           ) : layout.twoColumns ? (
@@ -624,13 +638,14 @@ export function DashboardApp({
             </>
           )}
 
-          {visibleTips.map((tip) => (
-            <Text key={tip.text}>
-              {tip.icon}{' '}
-              <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
-            </Text>
-          ))}
-          {hiddenTipCount > 0 && (
+          {activeWorld &&
+            visibleTips.map((tip) => (
+              <Text key={tip.text}>
+                {tip.icon}{' '}
+                <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
+              </Text>
+            ))}
+          {activeWorld && hiddenTipCount > 0 && (
             <Text dimColor>+{hiddenTipCount} more tips in the full report</Text>
           )}
         </>

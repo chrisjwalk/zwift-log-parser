@@ -30,8 +30,8 @@ export const MAX_CHART_HEIGHT = 24;
 const MIN_CHART_WIDTH = 20;
 /** Fixed rows around the chart column: banner + file line + hero tiles +
  *  world nav strip + footer + margins. Tips are added by the caller. */
-const TWO_COLUMN_OVERHEAD = 15;
-const STACKED_OVERHEAD = 27;
+const TWO_COLUMN_OVERHEAD = 11;
+const STACKED_OVERHEAD = 23;
 /** Chart box chrome: title, stats/time line, borders. */
 const CHART_CHROME = 4;
 
