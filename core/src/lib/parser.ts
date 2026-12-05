@@ -740,6 +740,44 @@ export class ZwiftLogParser {
     }));
   }
 
+  /**
+   * Launcher_log.txt stats — the launcher's own log (updates, patching, game
+   * launches). Detected by its "Launcher: " line marker so the dashboard can
+   * show a launcher card instead of an empty game session.
+   */
+  parseLauncherLog(content: string): {
+    isLauncherLog: boolean;
+    launcherVersion?: string;
+    updateChecks: number;
+    lastEventTime?: string;
+  } {
+    const marker = '] Launcher: ';
+    const stats = {
+      isLauncherLog: content.includes(marker),
+      updateChecks: 0,
+      lastEventTime: undefined as string | undefined,
+    };
+    if (!stats.isLauncherLog) return stats;
+
+    for (const line of content.split('\n')) {
+      if (line.includes('Launcher Version Number ')) {
+        const start =
+          line.indexOf('Launcher Version Number ') +
+          'Launcher Version Number '.length;
+        const end = line.indexOf('(', start);
+        stats.launcherVersion = (
+          end === -1 ? line.slice(start) : line.slice(start, end)
+        ).trim();
+      }
+      if (line.includes('Update Check')) stats.updateChecks += 1;
+      if (line[0] === '[') {
+        const timeEnd = line.indexOf(']', 1);
+        if (timeEnd > 0) stats.lastEventTime = line.slice(1, timeEnd);
+      }
+    }
+    return stats;
+  }
+
   parseNetworkStats(content: string): NetworkStats {
     const tcpDisconnects = (content.match(/\[INFO\] TCP disconnected/g) ?? [])
       .length;

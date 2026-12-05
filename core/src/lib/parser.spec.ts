@@ -535,6 +535,32 @@ describe('ZwiftLogParser', () => {
     });
   });
 
+  describe('parseLauncherLog', () => {
+    it('detects a launcher log and extracts its stats', () => {
+      const content = [
+        '[21:17:19 2026-11-26] Launcher: Launcher Version Number 1.1.18 (164972)',
+        '[21:17:21 2026-11-26] Launcher: Starting Update Check.',
+        '[11:44:02 2026-12-04] Launcher: Checking for Game Update.',
+        '[11:44:43 2026-12-04] Launcher: Open Logs Folder was selected by the user.',
+      ].join('\n');
+      const result = parser.parseLauncherLog(content);
+      expect(result).toEqual({
+        isLauncherLog: true,
+        launcherVersion: '1.1.18',
+        updateChecks: 1,
+        lastEventTime: '11:44:43 2026-12-04',
+      });
+    });
+
+    it('returns a non-launcher marker for a game log', () => {
+      const result = parser.parseLauncherLog(
+        '[10:00:00] Log Time: 10:00:00 2026-01-08',
+      );
+      expect(result.isLauncherLog).toBe(false);
+      expect(result.updateChecks).toBe(0);
+    });
+  });
+
   describe('parseAntRxFails', () => {
     it('returns an empty list when no ANT failures are present', () => {
       expect(parser.parseAntRxFails('no ant data')).toEqual([]);

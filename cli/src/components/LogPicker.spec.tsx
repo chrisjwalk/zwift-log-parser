@@ -138,6 +138,14 @@ describe('LogPicker', () => {
     expect(onPick).toHaveBeenCalledWith('/tmp/custom.log');
   });
 
+  it('sets the default directory on s', async () => {
+    const onSetDefaultDir = vi.fn();
+    const { stdin } = renderPicker({ onSetDefaultDir });
+    stdin.write('s');
+    await tick();
+    expect(onSetDefaultDir).toHaveBeenCalledWith(dir);
+  });
+
   it('cancels on escape', async () => {
     const { stdin } = renderPicker();
     stdin.write('\x1b');

@@ -1,11 +1,14 @@
 import {
   ZwiftLogParser,
   generateComparisonReportHtml,
+  loadConfig,
+  saveConfig,
   summarizeLog,
 } from '@zwift-log-parser/core';
 import type { ComparisonSession } from '@zwift-log-parser/core';
 import chalk from 'chalk';
-import { Command } from 'commander';
+import { createProgram } from './cli-options.js';
+import { resolveDefaultLogfile } from './default-logfile.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { render } from 'ink';
@@ -38,34 +41,12 @@ const main = async (): Promise<void> => {
     }
   }
 
-  const program = new Command();
-
-  program
-    .name('zwift-log-parser')
-    .description(
-      'Parse and analyze Zwift activity log files with FPS metrics and route information',
-    )
-    .version(appVersion)
-    .argument('[logfile]', 'path to Zwift log file to parse')
-    .option('--no-fps', 'skip FPS analysis and graphs')
-    .option('--no-routes', 'skip route/activity information')
-    .option('--no-metadata', 'skip session and system metadata')
-    .option('--json', 'output results as JSON instead of formatted text')
-    .option(
-      '--report [path]',
-      'generate a standalone HTML report (pass a directory for a multi-log comparison)',
-    )
-    .option(
-      '--static',
-      'render the TUI once and exit (non-interactive, for scripts and CI)',
-    )
-    .option('--watch', 'live mode — re-parse the log as Zwift writes to it')
-    .showHelpAfterError(true)
-    .configureOutput({
-      outputError: (str, write) => {
-        write(chalk.red.bold('\n✗ ') + chalk.red(str.trim()) + '\n');
-      },
-    });
+  const program = createProgram(appVersion);
+  program.showHelpAfterError(true).configureOutput({
+    outputError: (str, write) => {
+      write(chalk.red.bold('\n✗ ') + chalk.red(str.trim()) + '\n');
+    },
+  });
 
   program.parse();
 
@@ -77,13 +58,14 @@ const main = async (): Promise<void> => {
     report?: string | boolean;
     static: boolean;
     watch: boolean;
+    logsDir?: string;
   }>();
   const tuiOptions = {
     fps: options.fps,
     routes: options.routes,
     metadata: options.metadata,
   };
-  const logfile = program.args[0];
+  let logfile = program.args[0];
   const explicitReportPath =
     typeof options.report === 'string' ? options.report : undefined;
   const reportTarget = explicitReportPath ?? logfile;
@@ -91,6 +73,29 @@ const main = async (): Promise<void> => {
     reportTarget !== undefined &&
     fs.existsSync(reportTarget) &&
     fs.statSync(reportTarget).isDirectory();
+
+  // --logs-dir persists: future bare launches use the same directory.
+  // --watch persists too — the dashboard starts in live mode next time.
+  if (options.logsDir || options.watch) {
+    saveConfig({
+      ...(options.logsDir ? { logsDir: options.logsDir } : {}),
+      ...(options.watch ? { watch: true } : {}),
+    });
+  }
+
+  // With a configured logs directory, a bare interactive launch opens the
+  // current Log.txt directly — the picker stays one p away.
+  if (
+    !logfile &&
+    !reportTargetIsDirectory &&
+    resolveTuiMode({
+      env: process.env,
+      stdoutIsTTY: Boolean(process.stdout.isTTY),
+      staticFlag: options.static,
+    }) === 'interactive'
+  ) {
+    logfile = resolveDefaultLogfile(options.logsDir, loadConfig().logsDir);
+  }
 
   const mode = resolveTuiMode({
     env: process.env,
@@ -247,6 +252,7 @@ const main = async (): Promise<void> => {
     React.createElement(DashboardApp, {
       logfile: logfile ?? null,
       watch: options.watch,
+      pickerStartDir: options.logsDir,
       options: tuiOptions,
       version: appVersion,
       onExit: () => {
