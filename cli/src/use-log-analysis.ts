@@ -28,6 +28,7 @@ interface LogAnalysisBase {
   antRxFails: ReturnType<ZwiftLogParser['parseAntRxFails']>;
   udpMetrics: ReturnType<ZwiftLogParser['parseUdpMetrics']>;
   launcherStats: ReturnType<ZwiftLogParser['parseLauncherLog']>;
+  gameData: ReturnType<ZwiftLogParser['parseGameData']>;
   networkStats: NetworkStats | undefined;
 }
 
@@ -106,6 +107,8 @@ export function useLogAnalysis(
           isLauncherLog: false,
           updateChecks: 0,
         },
+        gameData: { rideOnCount: 0 },
+        gameData: { rideOnCount: 0 },
         networkStats: undefined,
       };
     }
@@ -119,6 +122,7 @@ export function useLogAnalysis(
       const antRxFails = parser.parseAntRxFails(rawContent);
       const udpMetrics = parser.parseUdpMetrics(rawContent);
       const launcherStats = parser.parseLauncherLog(rawContent);
+      const gameData = parser.parseGameData(rawContent);
       const networkStats = parser.parseNetworkStats(rawContent);
       const worldFpsMap = options.fps
         ? parser.parseFpsPerWorld(rawContent)
@@ -175,6 +179,7 @@ export function useLogAnalysis(
         antRxFails,
         udpMetrics,
         launcherStats,
+        gameData,
         networkStats,
         sessionDuration,
         diagnosis,
@@ -199,6 +204,8 @@ export function useLogAnalysis(
           isLauncherLog: false,
           updateChecks: 0,
         },
+        gameData: { rideOnCount: 0 },
+        gameData: { rideOnCount: 0 },
         networkStats: undefined,
       };
     }
