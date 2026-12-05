@@ -20,6 +20,10 @@ A TypeScript command-line tool for parsing and analyzing Zwift activity log file
 - 📤 **JSON Export** — Output data as JSON for further processing
 - 📄 **HTML Report** — Generate a standalone, shareable report with stats and FPS charts
 - 🔧 **Flexible Options** — Enable/disable specific analysis sections as needed
+- 🖥️ **Interactive Dashboard** — One-screen summary sized to the terminal, with report-style section cards, world drill-downs, and a built-in picker
+- 📡 **Sensor Diagnostics** — Per-device BLE reconnects and ANT+ radio failures, so flaky trainers and HR straps stand out
+- 📶 **Network Insights** — Per-minute UDP traffic chart and error totals alongside TCP/UDP counters
+- 🔴 **Live Mode** — `--watch` re-parses the log every two seconds as Zwift writes to it
 - 📁 **Interactive File Picker** — Browse and select log files if no path is provided
 
 ## Installation
@@ -103,24 +107,23 @@ Options:
   --report [path]    Generate a standalone HTML report (pass a directory to
                      compare every log in it)
   --static           Render the TUI once and exit (for scripts and CI)
+  --watch            Live mode — re-parse the log as Zwift writes to it
   -h, --help         Display help information
 ```
 
 ### Interactive dashboard
 
 On a terminal, the default is a one-screen dashboard sized to fit the
-terminal — hero tiles (performance score, avg/P1/P95 FPS), the whole-session
-FPS chart, and compact session/network/device cards, side by side on wide
-terminals. Navigation mirrors the HTML report's sections: a tab strip on
-top (`Summary · Session · Network · Devices`, keys `1`-`4`), each section
-rendered in its own box like the report's cards. World chips in the
-Summary (`a All · b London · c Video`, hidden when there is only one world)
-take letter keys from any view — pressing one jumps to the Summary and
-drills that world's chart full-width; `Esc` steps back up. Run it
-with no arguments and it opens straight into the built-in picker (type to
-filter, `↑↓` + `Enter` to open, `Esc` to dismiss); recently opened logs
-are pinned first and remembered in `~/.config/zwift-log-parser/`. Keys are
-actions only:
+terminal: KPI tiles (score + grade, avg/P1/P95 FPS), the whole-session FPS
+chart, and a tips card with severity-colored recommendations, side by side
+on wide terminals. Navigation mirrors the HTML report's sections — a tab
+strip on top (`Summary · Session · Network · Devices`, keys `1`-`4`), each
+section rendered in its own box like the report's cards; the world chips
+share that line (`a All · b London · c Video`, hidden when there is only
+one world). Run it with no arguments and it opens straight into the
+built-in picker (type to filter, `↑↓` + `Enter` to open, `Esc` to
+dismiss); recently opened logs are pinned first and remembered in
+`~/.config/zwift-log-parser/`. Keys are actions only:
 
 | Key     | Action                                                                           |
 | ------- | -------------------------------------------------------------------------------- |
@@ -130,6 +133,16 @@ actions only:
 | `r`     | Export the HTML report next to the log                                           |
 | `j`     | Write the JSON output to `<log>.json`                                            |
 | `q`     | Quit                                                                             |
+
+Drilling into a world hides the info column and renders that world's chart
+full-width, with the tiles and score/grade following the world; `Esc` steps
+back up. The devices card reports per-device BLE reconnects and ANT+ radio
+failures with severity colors, the network card shows a per-minute UDP
+traffic chart with error totals, and Zwift's frame-capped video cooldown
+segments are excluded from the score and stutter warnings (noted in the
+tips card, still visible in their own world drill). The layout is
+responsive — two columns on wide terminals, stacked on medium ones, and
+the lower-priority cards drop away on small windows so nothing scrolls.
 
 Pass `--watch` to enter live mode: the dashboard polls the log every two
 seconds and re-parses in place as Zwift writes to it (a green `● live`
