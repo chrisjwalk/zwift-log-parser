@@ -60,6 +60,7 @@ const main = async (): Promise<void> => {
       'render the TUI once and exit (non-interactive, for scripts and CI)',
     )
     .option('--watch', 'live mode — re-parse the log as Zwift writes to it')
+    .option('--logs-dir <path>', 'default directory for the file picker')
     .showHelpAfterError(true)
     .configureOutput({
       outputError: (str, write) => {
@@ -77,6 +78,7 @@ const main = async (): Promise<void> => {
     report?: string | boolean;
     static: boolean;
     watch: boolean;
+    logsDir?: string;
   }>();
   const tuiOptions = {
     fps: options.fps,
