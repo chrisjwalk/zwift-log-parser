@@ -277,19 +277,25 @@ export function DashboardApp({
   // when the terminal runs out of room.
   const fixedChromeRows = 8; // header + nav + tiles + footer
   const infoBudget = Math.max(0, termHeight - fixedChromeRows);
+  // Each card's true height: title + content rows + top/bottom borders (3).
   const infoCards = [
-    { id: 'diagnostics', rows: activeDiagnosis ? 2 + tipRows : 0 },
-    { id: 'session', rows: 6 },
-    { id: 'network', rows: analysis.networkStats ? 4 : 0 },
+    {
+      id: 'diagnostics',
+      rows: activeDiagnosis
+        ? 3 + tipRows + (analysis.videoExcludedSamples > 0 ? 1 : 0)
+        : 0,
+    },
+    { id: 'session', rows: 9 },
+    { id: 'network', rows: analysis.networkStats ? 5 : 0 },
     {
       id: 'devices',
-      rows: analysis.devices.length > 0 ? 2 + analysis.devices.length : 0,
+      rows: analysis.devices.length > 0 ? analysis.devices.length + 3 : 0,
     },
     {
       id: 'worlds',
       rows:
         worlds.length === 0 && options.routes && analysis.worlds.length > 0
-          ? 2 + analysis.worlds.length
+          ? analysis.worlds.length + 3
           : 0,
     },
   ];
