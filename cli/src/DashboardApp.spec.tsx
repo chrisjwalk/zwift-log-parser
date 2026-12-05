@@ -223,7 +223,7 @@ describe('DashboardApp', () => {
       terminalSize: { width: 120, height: 20 },
     });
     const frame = lastFrame() ?? '';
-    expect(frame).toContain('Diagnostics');
+    expect(frame).toContain('Tips');
     expect(frame).toContain('Session');
     expect(frame).not.toContain('Wahoo KICKR B087');
   });

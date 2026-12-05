@@ -74,7 +74,6 @@ function HeroTile({ value, label, color }: HeroTileProps) {
       borderColor={color}
       paddingX={2}
       marginRight={1}
-      marginBottom={1}
     >
       <Text bold color={color}>
         {value}
@@ -453,27 +452,7 @@ export function DashboardApp({
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
       {shownInfoCards.has('diagnostics') && activeDiagnosis && (
-        <SectionCard title="Diagnostics">
-          <Text>
-            {'  '}
-            <Text
-              bold
-              color={TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]}
-            >
-              {activeDiagnosis.score}
-            </Text>
-            <Text dimColor> / 100 · </Text>
-            <Text color={TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]}>
-              {activeDiagnosis.grade} · {GRADE_LABELS[activeDiagnosis.grade]}
-            </Text>
-            {analysis.videoExcludedSamples > 0 && (
-              <Text dimColor>
-                {' '}
-                · {analysis.videoExcludedSamples} video cooldown samples
-                excluded
-              </Text>
-            )}
-          </Text>
+        <SectionCard title="Tips">
           {visibleTips.map((tip) => (
             <Text key={tip.text}>
               {tip.icon}{' '}
@@ -482,6 +461,12 @@ export function DashboardApp({
           ))}
           {hiddenTipCount > 0 && (
             <Text dimColor>+{hiddenTipCount} more tips in the full report</Text>
+          )}
+          {analysis.videoExcludedSamples > 0 && (
+            <Text dimColor>
+              {analysis.videoExcludedSamples} video cooldown samples excluded
+              from the score
+            </Text>
           )}
         </SectionCard>
       )}
@@ -653,6 +638,19 @@ export function DashboardApp({
       ) : (
         <>
           <Box flexDirection="row" flexWrap="wrap">
+            <HeroTile
+              value={activeDiagnosis ? String(activeDiagnosis.score) : '—'}
+              label={
+                activeDiagnosis
+                  ? `${activeWorld ? `${activeWorld[0]} · ` : ''}${activeDiagnosis.grade} · ${GRADE_LABELS[activeDiagnosis.grade]}`
+                  : 'no score'
+              }
+              color={
+                activeDiagnosis
+                  ? TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]
+                  : 'gray'
+              }
+            />
             <HeroTile
               value={hasFps ? tileStats.avg.toFixed(1) : '—'}
               label={tileLabel('Avg FPS')}
