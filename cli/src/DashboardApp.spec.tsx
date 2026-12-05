@@ -68,6 +68,8 @@ describe('DashboardApp', () => {
         },
       ]),
       parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
+      parseAntRxFails: vi.fn().mockReturnValue([]),
+      parseUdpMetrics: vi.fn().mockReturnValue([]),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
@@ -264,6 +266,44 @@ describe('DashboardApp', () => {
       await tick();
       expect(lastFrame()).toContain('TCP Disconnects:');
       expect(lastFrame()).toContain('UDP Timeouts:');
+    });
+
+    it('3 shows the UDP traffic time series with totals', async () => {
+      (mockMethods.parseUdpMetrics as ReturnType<typeof vi.fn>).mockReturnValue(
+        [
+          { time: '10:00:00', stcRx: 35, rxError: 0, ctsTx: 300, txError: 0 },
+          { time: '10:01:00', stcRx: 40, rxError: 0, ctsTx: 300, txError: 0 },
+          { time: '10:02:00', stcRx: 30, rxError: 1, ctsTx: 300, txError: 1 },
+          { time: '10:03:00', stcRx: 45, rxError: 0, ctsTx: 300, txError: 0 },
+        ],
+      );
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('3');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('UDP traffic');
+      expect(frame).toContain('4 intervals');
+      expect(frame).toContain('150 received');
+      expect(frame).toContain('1200 sent');
+      expect(frame).toContain('2 errors');
+    });
+
+    it('4 shows ANT+ radio failures per channel', async () => {
+      (mockMethods.parseAntRxFails as ReturnType<typeof vi.fn>).mockReturnValue(
+        [
+          { channel: 0, failures: 4194, lastEventTime: '21:55:02' },
+          { channel: 1, failures: 12, lastEventTime: '21:54:55' },
+        ],
+      );
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('4');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('ANT+ radio');
+      expect(frame).toContain('chan 0');
+      expect(frame).toContain('⚠⚠ 4194 Rx failures');
+      expect(frame).toContain('chan 1');
+      expect(frame).toContain('⚠ 12 Rx failures');
     });
 
     it('4 opens the devices card with roles', async () => {

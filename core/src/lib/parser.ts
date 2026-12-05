@@ -755,9 +755,7 @@ export class ZwiftLogParser {
    * disconnected" + "Sending DEVICE - BLE DISCONNECT ERROR") are counted once,
    * via the DEVICE event line. Pure string scanning — no regex on log content.
    */
-  parseDeviceConnectionStats(
-    content: string,
-  ): Array<{
+  parseDeviceConnectionStats(content: string): Array<{
     name: string;
     disconnects: number;
     reconnects: number;
@@ -800,5 +798,108 @@ export class ZwiftLogParser {
       name,
       ...stats,
     }));
+  }
+
+  /**
+   * ANT+ receive failures per channel. Channels are anonymous numeric IDs
+   * in the log, so this reports per-channel counts rather than pretending
+   * to know the device behind each channel.
+   */
+  parseAntRxFails(
+    content: string,
+  ): Array<{ channel: number; failures: number; lastEventTime?: string }> {
+    const channels = new Map<
+      number,
+      { failures: number; lastEventTime?: string }
+    >();
+    const marker = '[ANT] Rx Fail on channel ';
+
+    for (const line of content.split('\n')) {
+      const idx = line.indexOf(marker);
+      if (idx === -1) continue;
+      const channelText = line.slice(idx + marker.length).trim();
+      const channel = Number(channelText);
+      if (!Number.isInteger(channel)) continue;
+
+      const entry = channels.get(channel) ?? { failures: 0 };
+      entry.failures += 1;
+      if (line[0] === '[') {
+        const timeEnd = line.indexOf(']', 1);
+        if (timeEnd > 0) entry.lastEventTime = line.slice(1, timeEnd);
+      }
+      channels.set(channel, entry);
+    }
+
+    return [...channels.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([channel, stats]) => ({ channel, ...stats }));
+  }
+
+  /**
+   * Per-interval UDP traffic metrics ("UDP metrics {StC Rx: N, Rx error: N,
+   * CtS Tx: N, Tx error: N}"), one per minute. A genuine time series for
+   * the network view.
+   */
+  parseUdpMetrics(content: string): Array<{
+    time: string;
+    stcRx: number;
+    rxError: number;
+    ctsTx: number;
+    txError: number;
+  }> {
+    const metrics: Array<{
+      time: string;
+      stcRx: number;
+      rxError: number;
+      ctsTx: number;
+      txError: number;
+    }> = [];
+    const marker = '] [INFO] UDP metrics {';
+    const readField = (
+      text: string,
+      label: string,
+    ): { value: number; rest: string } | null => {
+      const start = text.indexOf(label);
+      if (start === -1) return null;
+      const valueStart = start + label.length;
+      const valueEnd = text.indexOf(',', valueStart);
+      let raw = (
+        valueEnd === -1
+          ? text.slice(valueStart)
+          : text.slice(valueStart, valueEnd)
+      ).trim();
+      if (raw.endsWith('}')) raw = raw.slice(0, -1).trim();
+      const value = Number(raw);
+      if (!Number.isInteger(value)) return null;
+      return { value, rest: text.slice(valueStart) };
+    };
+
+    for (const line of content.split('\n')) {
+      const idx = line.indexOf(marker);
+      if (idx === -1) continue;
+      const body = line.slice(idx + marker.length);
+
+      let parsed = readField(body, 'StC Rx: ');
+      const stcRx = parsed?.value;
+      if (stcRx === undefined) continue;
+      parsed = readField(body, 'Rx error: ');
+      const rxError = parsed?.value;
+      if (rxError === undefined) continue;
+      parsed = readField(body, 'CtS Tx: ');
+      const ctsTx = parsed?.value;
+      if (ctsTx === undefined) continue;
+      parsed = readField(body, 'Tx error: ');
+      const txError = parsed?.value;
+      if (txError === undefined) continue;
+
+      let time = '';
+      if (line[0] === '[') {
+        const timeEnd = line.indexOf(']', 1);
+        if (timeEnd > 0) time = line.slice(1, timeEnd);
+      }
+      metrics.push({ time, stcRx, rxError, ctsTx, txError });
+    }
+
+    return metrics;
   }
 }
