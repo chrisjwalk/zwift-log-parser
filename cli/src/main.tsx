@@ -2,6 +2,7 @@ import {
   ZwiftLogParser,
   generateComparisonReportHtml,
   loadConfig,
+  saveConfig,
   summarizeLog,
 } from '@zwift-log-parser/core';
 import type { ComparisonSession } from '@zwift-log-parser/core';
@@ -72,6 +73,11 @@ const main = async (): Promise<void> => {
     reportTarget !== undefined &&
     fs.existsSync(reportTarget) &&
     fs.statSync(reportTarget).isDirectory();
+
+  // --logs-dir persists: future bare launches use the same directory.
+  if (options.logsDir) {
+    saveConfig({ logsDir: options.logsDir });
+  }
 
   // With a configured logs directory, a bare interactive launch opens the
   // current Log.txt directly — the picker stays one p away.
