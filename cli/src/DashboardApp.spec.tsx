@@ -790,6 +790,22 @@ describe('DashboardApp', () => {
       rmSync(sessionsDir, { recursive: true, force: true });
     });
 
+    it('marks sessions where the bike changed from the previous ride', () => {
+      const sessionsDir = mkdtempSync(join(tmpdir(), 'zlp-sessions-'));
+      writeFileSync(
+        join(sessionsDir, 'Log (old 1).txt'),
+        '[10:00:00] Log Time: 10:00:00 2026-01-07\n[10:00:00] [Garage Last Selected] Player Profile Update set Jersey: 1, set Bike: 222\n',
+      );
+      writeFileSync(
+        join(sessionsDir, 'Log.txt'),
+        '[11:00:00] Log Time: 11:00:00 2026-01-08\n[11:00:00] [Garage Last Selected] Player Profile Update set Jersey: 1, set Bike: 444\n',
+      );
+      const { lastFrame } = renderApp({ logsDir: sessionsDir });
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('new bike');
+      rmSync(sessionsDir, { recursive: true, force: true });
+    });
+
     it('omits the card when no directory is configured', () => {
       const { lastFrame } = renderApp();
       expect(lastFrame()).not.toContain('Sessions');

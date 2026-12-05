@@ -344,7 +344,8 @@ export function DashboardApp({
       {newestSessions.map((session, i) => {
         const highlighted = i === Math.max(0, sessionIndex);
         const active = file && session.logFileName === path.basename(file);
-        const prevScore = sessions[sessions.indexOf(session) - 1]?.score;
+        const prevSession = sessions[sessions.indexOf(session) - 1];
+        const prevScore = prevSession?.score;
         const deltaScore =
           session.score !== undefined && prevScore !== undefined
             ? session.score - prevScore
@@ -366,6 +367,11 @@ export function DashboardApp({
                 : ''}
               {deltaScore !== undefined && deltaScore !== 0
                 ? ` · ${deltaScore > 0 ? '▲ +' : '▼ '}${deltaScore}`
+                : ''}
+              {session.bikeId !== undefined &&
+              prevSession &&
+              prevSession.bikeId !== session.bikeId
+                ? ' · new bike'
                 : ''}
               {active ? ' · (open)' : ''}
             </Text>
