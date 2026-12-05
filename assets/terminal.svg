@@ -1,40 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="789" height="630" viewBox="0 0 789 630" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
-<rect width="789" height="630" rx="10" fill="#010409"/>
-<rect x="1" y="1" width="787" height="628" rx="9" fill="none" stroke="#30363d" stroke-width="1"/>
-<rect width="789" height="32" rx="10" fill="#161b22"/>
-<rect y="22" width="789" height="10" fill="#161b22"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1054" height="738" viewBox="0 0 1054 738" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+<rect width="1054" height="738" rx="10" fill="#010409"/>
+<rect x="1" y="1" width="1052" height="736" rx="9" fill="none" stroke="#30363d" stroke-width="1"/>
+<rect width="1054" height="32" rx="10" fill="#161b22"/>
+<rect y="22" width="1054" height="10" fill="#161b22"/>
 <circle cx="26" cy="16" r="6" fill="#f85149"/>
 <circle cx="46" cy="16" r="6" fill="#d29922"/>
 <circle cx="66" cy="16" r="6" fill="#3fb950"/>
-<text x="394" y="20" font-size="12" fill="#8b949e" text-anchor="middle">zwift-log-parser ~/Documents/Zwift/Logs/Log.txt</text>
+<text x="527" y="20" font-size="12" fill="#8b949e" text-anchor="middle">zwift-log-parser ~/Documents/Zwift/Logs/Log.txt</text>
 <text x="24" y="60" font-size="13" fill="#c9d1d9" xml:space="preserve"> 🚴 Zwift Log Parser v0.5.0 · tmp/logs/Log.txt · 21:15:30 2026-12-03</text>
 <text x="24" y="78" font-size="13" fill="#c9d1d9" xml:space="preserve"> 1. Summary  2. Session  3. Network  4. Devices   Worlds  a All  b London  c Video</text>
 <text x="24" y="96" font-size="13" fill="#c9d1d9" xml:space="preserve"> ╭─────────────────╮ ╭───────────╮ ╭──────────╮ ╭───────────╮</text>
 <text x="24" y="114" font-size="13" fill="#c9d1d9" xml:space="preserve"> │  93             │ │  118.6    │ │  117     │ │  120      │</text>
 <text x="24" y="132" font-size="13" fill="#c9d1d9" xml:space="preserve"> │  A · Excellent  │ │  Avg FPS  │ │  P1 FPS  │ │  P95 FPS  │</text>
 <text x="24" y="150" font-size="13" fill="#c9d1d9" xml:space="preserve"> ╰─────────────────╯ ╰───────────╯ ╰──────────╯ ╰───────────╯</text>
-<text x="24" y="168" font-size="13" fill="#c9d1d9" xml:space="preserve"> ╭────────────────────────────────────────────────────────────────────────────────────────────╮</text>
-<text x="24" y="186" font-size="13" fill="#c9d1d9" xml:space="preserve"> │ FPS — whole session                                                                        │</text>
-<text x="24" y="204" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      126.00 ┤                                                                              │</text>
-<text x="24" y="222" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      118.38 ┤╭───╮╭──────────────────────────────────────────────────────────────────╮╭    │</text>
-<text x="24" y="240" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      110.75 ┼╯   ╰╯                                                                  ││    │</text>
-<text x="24" y="258" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      103.13 ┤                                                                        ││    │</text>
-<text x="24" y="276" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       95.50 ┤                                                                        ╰╯    │</text>
-<text x="24" y="294" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       87.88 ┤                                                                              │</text>
-<text x="24" y="312" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       80.25 ┤                                                                              │</text>
-<text x="24" y="330" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       72.63 ┤                                                                              │</text>
-<text x="24" y="348" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       65.00 ┤                                                                              │</text>
-<text x="24" y="366" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       57.38 ┤                                                                              │</text>
-<text x="24" y="384" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       49.75 ┤                                                                              │</text>
-<text x="24" y="402" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       42.13 ┤                                                                              │</text>
-<text x="24" y="420" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       34.50 ┤                                                                              │</text>
-<text x="24" y="438" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       26.88 ┤                                                                              │</text>
-<text x="24" y="456" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       19.25 ┤                                                                              │</text>
-<text x="24" y="474" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       11.63 ┤                                                                              │</text>
-<text x="24" y="492" font-size="13" fill="#c9d1d9" xml:space="preserve"> │        4.00 ┤                                                                              │</text>
-<text x="24" y="510" font-size="13" fill="#c9d1d9" xml:space="preserve"> │ 21:15:50 — 22:37:37 · 449 samples                                                          │</text>
-<text x="24" y="528" font-size="13" fill="#c9d1d9" xml:space="preserve"> ╰────────────────────────────────────────────────────────────────────────────────────────────╯</text>
-<text x="24" y="546" font-size="13" fill="#c9d1d9" xml:space="preserve"> ╭────────────────────────────────────────────────────────────────────────────────────────────╮</text>
-<text x="24" y="564" font-size="13" fill="#c9d1d9" xml:space="preserve"> │ Tips                                                                                       │</text>
-<text x="24" y="582" font-size="13" fill="#c9d1d9" xml:space="preserve"> q quit · 1-4 view · a-z world · p open · r report · j JSON───────────────────────────────────╯</text>
+<text x="24" y="168" font-size="13" fill="#c9d1d9" xml:space="preserve"> ╭──────────────────────────────────────────────────────────────╮ ╭─────────────────────────────────────────────────────────────╮</text>
+<text x="24" y="186" font-size="13" fill="#c9d1d9" xml:space="preserve"> │ FPS — whole session                                          │ │ Tips                                                        │</text>
+<text x="24" y="204" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      126.00 ┤                                                │ │ 🌐 2 UDP timeouts — prefer Ethernet over Wi-Fi for Zwift's  │</text>
+<text x="24" y="222" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      120.70 ┤                                                │ │ UDP traffic.                                                │</text>
+<text x="24" y="240" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      115.39 ┼───────────────────────────────────────────╮    │ │ 🔌 2 TCP disconnects — the connection is dropping           │</text>
+<text x="24" y="258" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      110.09 ┤                                           │    │ │ occasionally.                                               │</text>
+<text x="24" y="276" font-size="13" fill="#c9d1d9" xml:space="preserve"> │      104.78 ┤                                           ╰    │ │ 126 video cooldown samples excluded from the score          │</text>
+<text x="24" y="294" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       99.48 ┤                                                │ ╰─────────────────────────────────────────────────────────────╯</text>
+<text x="24" y="312" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       94.17 ┤                                                │ ╭─────────────────────────────────────────────────────────────╮</text>
+<text x="24" y="330" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       88.87 ┤                                                │ │ Session                                                     │</text>
+<text x="24" y="348" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       83.57 ┤                                                │ │   Log Date/Time:   21:15:30 2026-12-03                      │</text>
+<text x="24" y="366" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       78.26 ┤                                                │ │   Duration:        1h 21m 47s                               │</text>
+<text x="24" y="384" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       72.96 ┤                                                │ │   GPU:             NVIDIA GeForce RTX 5060                  │</text>
+<text x="24" y="402" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       67.65 ┤                                                │ │   Resolution:      1920x1080                                │</text>
+<text x="24" y="420" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       62.35 ┤                                                │ │   Shadow Res:      2048x2048                                │</text>
+<text x="24" y="438" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       57.04 ┤                                                │ │   Graphics:        ultra                                    │</text>
+<text x="24" y="456" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       51.74 ┤                                                │ ╰─────────────────────────────────────────────────────────────╯</text>
+<text x="24" y="474" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       46.43 ┤                                                │ ╭─────────────────────────────────────────────────────────────╮</text>
+<text x="24" y="492" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       41.13 ┤                                                │ │ Network                                                     │</text>
+<text x="24" y="510" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       35.83 ┤                                                │ │   TCP Disconnects: 2                                        │</text>
+<text x="24" y="528" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       30.52 ┤                                                │ │   UDP Timeouts:    2                                        │</text>
+<text x="24" y="546" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       25.22 ┤                                                │ ╰─────────────────────────────────────────────────────────────╯</text>
+<text x="24" y="564" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       19.91 ┤                                                │ ╭─────────────────────────────────────────────────────────────╮</text>
+<text x="24" y="582" font-size="13" fill="#c9d1d9" xml:space="preserve"> │       14.61 ┤                                                │ │ Devices                                                     │</text>
+<text x="24" y="600" font-size="13" fill="#c9d1d9" xml:space="preserve"> │        9.30 ┤                                                │ │   Wahoo KICKR B087 Power, Cadence, Controllable Trainer     │</text>
+<text x="24" y="618" font-size="13" fill="#c9d1d9" xml:space="preserve"> │        4.00 ┤                                                │ │   Zwift Ride 3A16 ZP User Input                             │</text>
+<text x="24" y="636" font-size="13" fill="#c9d1d9" xml:space="preserve"> │ 21:15:50 — 22:37:37 · 449 samples                            │ │   Zwift Click C865 Virtual Shifter Input                    │</text>
+<text x="24" y="654" font-size="13" fill="#c9d1d9" xml:space="preserve"> │                                                              │ │   Zwift Click F338 ZP User Input                            │</text>
+<text x="24" y="672" font-size="13" fill="#c9d1d9" xml:space="preserve"> ╰──────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────────╯</text>
+<text x="24" y="690" font-size="13" fill="#c9d1d9" xml:space="preserve"> q quit · 1-4 view · a-z world · p open · r report · j JSON</text>
 </svg>
