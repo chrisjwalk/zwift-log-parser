@@ -391,7 +391,6 @@ export function DashboardApp({
       paddingX={1}
       flexGrow={1}
       marginRight={layout.twoColumns && !activeWorld ? 1 : 0}
-      marginBottom={1}
     >
       <Text bold color={activeWorld ? 'magenta' : 'blue'}>
         {activeWorld ? `📍 ${activeWorld[0]}` : 'FPS — whole session'}
@@ -455,7 +454,6 @@ export function DashboardApp({
   const infoSection = (
     <Box
       flexDirection="column"
-      marginBottom={1}
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
       {shownInfoCards.has('diagnostics') && activeDiagnosis && (
@@ -702,11 +700,11 @@ export function DashboardApp({
         </>
       )}
 
-      <Box marginTop={1}>
+      <Box>
         <Text dimColor>{HELP_LINE}</Text>
       </Box>
       {status && (
-        <Box marginTop={1}>
+        <Box>
           <Text color="green">✓ {status}</Text>
         </Box>
       )}
