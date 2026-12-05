@@ -272,9 +272,42 @@ export function DashboardApp({
   const hiddenTipCount = allTips.length - visibleTips.length;
   const tipRows = visibleTips.length + (hiddenTipCount > 0 ? 1 : 0);
 
+  // The info column gets its own height budget so the dashboard never
+  // scrolls: cards render top-down by priority and the rest are omitted
+  // when the terminal runs out of room.
+  const fixedChromeRows = 8; // header + nav + tiles + footer
+  const infoBudget = Math.max(0, termHeight - fixedChromeRows);
+  const infoCards = [
+    { id: 'diagnostics', rows: activeDiagnosis ? 2 + tipRows : 0 },
+    { id: 'session', rows: 6 },
+    { id: 'network', rows: analysis.networkStats ? 4 : 0 },
+    {
+      id: 'devices',
+      rows: analysis.devices.length > 0 ? 2 + analysis.devices.length : 0,
+    },
+    {
+      id: 'worlds',
+      rows:
+        worlds.length === 0 && options.routes && analysis.worlds.length > 0
+          ? 2 + analysis.worlds.length
+          : 0,
+    },
+  ];
+  const shownInfoCards = new Set<string>();
+  let usedInfoRows = 0;
+  for (const card of infoCards) {
+    if (usedInfoRows + card.rows <= infoBudget) {
+      usedInfoRows += card.rows;
+      shownInfoCards.add(card.id);
+    } else {
+      break;
+    }
+  }
+
   const layout = dashboardLayout(
     terminalSize ?? { width: termWidth, height: termHeight },
     tipRows,
+    Math.max(0, usedInfoRows - 4),
   );
 
   // The picker is a modal — nothing else renders while it is open
@@ -412,38 +445,6 @@ export function DashboardApp({
       )}
     </Box>
   );
-
-  // The info column gets its own height budget so the dashboard never
-  // scrolls: cards render top-down by priority and the rest are omitted
-  // when the terminal runs out of room.
-  const fixedChromeRows = 8; // header + nav + tiles + footer
-  const infoBudget = Math.max(0, termHeight - fixedChromeRows);
-  const infoCards = [
-    { id: 'diagnostics', rows: activeDiagnosis ? 2 + tipRows : 0 },
-    { id: 'session', rows: 6 },
-    { id: 'network', rows: analysis.networkStats ? 4 : 0 },
-    {
-      id: 'devices',
-      rows: analysis.devices.length > 0 ? 2 + analysis.devices.length : 0,
-    },
-    {
-      id: 'worlds',
-      rows:
-        worlds.length === 0 && options.routes && analysis.worlds.length > 0
-          ? 2 + analysis.worlds.length
-          : 0,
-    },
-  ];
-  const shownInfoCards = new Set<string>();
-  let usedInfoRows = 0;
-  for (const card of infoCards) {
-    if (usedInfoRows + card.rows <= infoBudget) {
-      usedInfoRows += card.rows;
-      shownInfoCards.add(card.id);
-    } else {
-      break;
-    }
-  }
 
   const infoSection = (
     <Box

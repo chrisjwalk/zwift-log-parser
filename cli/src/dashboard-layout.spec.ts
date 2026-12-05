@@ -56,6 +56,11 @@ describe('dashboardLayout', () => {
     expect(layout.fullChartWidth).toBeGreaterThanOrEqual(20);
   });
 
+  it('grows the chart to match a taller info column', () => {
+    const layout = dashboardLayout({ width: 120, height: 24 }, 3, 23);
+    expect(layout.chartHeight).toBe(23);
+  });
+
   it('keeps a usable chart on short terminals once the chrome is tight', () => {
     expect(dashboardLayout({ width: 120, height: 24 }, 3).chartHeight).toBe(7);
   });

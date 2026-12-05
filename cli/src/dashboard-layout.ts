@@ -44,6 +44,7 @@ function clamp(value: number, min: number, max: number): number {
 export function dashboardLayout(
   size: TerminalSize,
   tipCount = 0,
+  minChartHeight = 0,
 ): DashboardLayout {
   const hideInfo = size.width < MIN_INFO_WIDTH;
   const twoColumns = !hideInfo && size.width >= MIN_TWO_COLUMN_WIDTH;
@@ -52,8 +53,14 @@ export function dashboardLayout(
     (hideInfo || twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD) -
     tipCount;
   // No forced minimum — when the terminal leaves no room, the caller hides
-  // the chart instead of pushing the footer off screen.
-  const chartHeight = clamp(available - CHART_CHROME, 0, MAX_CHART_HEIGHT);
+  // the chart instead of pushing the footer off screen. But when the info
+  // column is taller than the terminal budget, the chart grows to match it
+  // so the chart box never carries dead space.
+  const chartHeight = clamp(
+    Math.max(available - CHART_CHROME, minChartHeight),
+    0,
+    MAX_CHART_HEIGHT,
+  );
 
   const leftWidth = Math.floor(size.width / 2);
   // 20 = y-axis label (~14) + box border/padding (4) + asciichart edge slack
