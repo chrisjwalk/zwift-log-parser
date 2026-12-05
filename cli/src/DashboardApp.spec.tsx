@@ -221,7 +221,7 @@ describe('DashboardApp', () => {
     const frame = lastFrame() ?? '';
     expect(frame).toContain('+2 more tips');
     // the footer still fits below the capped tips
-    expect(frame).toContain('q quit · 1-4 view');
+    expect(frame).toContain('q quit · 1-5 view');
   });
 
   it('drops the lowest-priority info cards on short terminals', () => {
@@ -319,7 +319,7 @@ describe('DashboardApp', () => {
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
-      'q quit · 1-4 view · a-z world · l live · p open · r report · j JSON',
+      'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON',
     );
   });
 
@@ -705,6 +705,58 @@ describe('DashboardApp', () => {
     const { lastFrame } = renderApp();
     const frame = lastFrame() ?? '';
     expect(frame).toContain('video cooldown samples');
+  });
+
+  describe('sessions tab', () => {
+    it('lists the configured directory sessions without launcher logs', async () => {
+      const sessionsDir = mkdtempSync(join(tmpdir(), 'zlp-sessions-'));
+      writeFileSync(
+        join(sessionsDir, 'Log (old 1).txt'),
+        '[10:00:00] Log Time: 10:00:00 2026-01-07',
+      );
+      writeFileSync(
+        join(sessionsDir, 'Log.txt'),
+        '[11:00:00] Log Time: 11:00:00 2026-01-08',
+      );
+      writeFileSync(join(sessionsDir, 'Launcher_log.txt'), 'Launcher: x');
+      const { stdin, lastFrame } = renderApp({ logsDir: sessionsDir });
+      stdin.write('5');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('2026-01-07 10:00:00');
+      expect(frame).toContain('2026-01-08 11:00:00');
+      expect(frame).not.toContain('Launcher_log');
+      rmSync(sessionsDir, { recursive: true, force: true });
+    });
+
+    it('loads the highlighted session on enter', async () => {
+      const sessionsDir = mkdtempSync(join(tmpdir(), 'zlp-sessions-'));
+      writeFileSync(
+        join(sessionsDir, 'Log (old 1).txt'),
+        '[10:00:00] Log Time: 10:00:00 2026-01-07',
+      );
+      writeFileSync(
+        join(sessionsDir, 'Log.txt'),
+        '[11:00:00] Log Time: 11:00:00 2026-01-08',
+      );
+      const { stdin, lastFrame } = renderApp({ logsDir: sessionsDir });
+      stdin.write('5');
+      await tick();
+      stdin.write('\r'); // first (oldest) session
+      await tick();
+      expect(mockMethods.parseFile).toHaveBeenCalledWith(
+        join(sessionsDir, 'Log (old 1).txt'),
+      );
+      expect(lastFrame()).toContain('FPS — whole session');
+      rmSync(sessionsDir, { recursive: true, force: true });
+    });
+
+    it('explains how to set a directory when none is configured', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('5');
+      await tick();
+      expect(lastFrame()).toContain('No logs directory configured');
+    });
   });
 
   it('hides the right cards on very narrow terminals', () => {

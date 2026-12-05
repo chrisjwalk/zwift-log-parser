@@ -1,14 +1,19 @@
-import React, { useEffect, useState, type ReactNode } from 'react';
+import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Box, Text, useInput } from 'ink';
 import * as fs from 'fs';
+import * as path from 'path';
 import * as asciichart from 'asciichart';
 import {
   ZwiftLogParser,
   diagnoseSession,
+  listLogFiles,
   loadConfig,
+  parseLogTime,
   loadRecentLogs,
   saveConfig,
   saveRecentLog,
+  sortSessions,
+  summarizeLog,
 } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
 import {
@@ -36,13 +41,14 @@ import type { AppOptions } from './App.js';
 // chart into one world full-width; Esc steps back up a level.
 // ---------------------------------------------------------------------------
 
-type TabId = 'summary' | 'session' | 'network' | 'devices';
+type TabId = 'summary' | 'session' | 'network' | 'devices' | 'sessions';
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'summary', label: 'Summary' },
   { id: 'session', label: 'Session' },
   { id: 'network', label: 'Network' },
   { id: 'devices', label: 'Devices' },
+  { id: 'sessions', label: 'Sessions' },
 ];
 
 interface DashboardAppProps {
@@ -67,6 +73,8 @@ interface DashboardAppProps {
   watchIntervalMs?: number;
   /** Config file path (test seam). */
   configFile?: string;
+  /** Directory the Sessions tab lists (the configured logs dir). */
+  logsDir?: string;
 }
 
 interface HeroTileProps {
@@ -126,7 +134,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
 }
 
 const HELP_LINE =
-  'q quit · 1-4 view · a-z world · l live · p open · r report · j JSON';
+  'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON';
 
 export function DashboardApp({
   logfile,
@@ -142,12 +150,14 @@ export function DashboardApp({
   watch = false,
   watchIntervalMs = 2000,
   configFile,
+  logsDir,
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
   const [pickerOpen, setPickerOpen] = useState(logfile === null);
   const [tab, setTab] = useState<TabId>('summary');
   const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
   const [status, setStatus] = useState<string | null>(null);
+  const [sessionIndex, setSessionIndex] = useState(-1);
   const [watching, setWatching] = useState(
     () => watch || loadConfig(configFile).watch === true,
   );
@@ -223,6 +233,26 @@ export function DashboardApp({
         onExit();
         return;
       }
+      if (tab === 'sessions' && sessions.length > 0) {
+        if (key.upArrow) {
+          setSessionIndex((i) => Math.max(0, i - 1));
+          return;
+        }
+        if (key.downArrow) {
+          setSessionIndex((i) => Math.min(sessions.length - 1, i + 1));
+          return;
+        }
+        if (key.return) {
+          const session = sessions[Math.max(0, sessionIndex)];
+          if (session && session.path) {
+            setFile(session.path);
+            setTab('summary');
+            setWorldIndex(-1);
+            setStatus(`Opened ${session.logFileName}`);
+          }
+          return;
+        }
+      }
       if (input === 'l') {
         if (!file) {
           setStatus('Open a log file first (p)');
@@ -249,11 +279,17 @@ export function DashboardApp({
         else setStatus('Open a log file first (p)');
         return;
       }
-      if (/^[1-4]$/.test(input)) {
+      if (/^[1-5]$/.test(input)) {
         const next = TABS[Number(input) - 1];
         if (next) {
           setTab(next.id);
           setWorldIndex(-1);
+          if (next.id === 'sessions' && file) {
+            const active = sessions.findIndex(
+              (session) => session.logFileName === path.basename(file),
+            );
+            setSessionIndex(active);
+          }
         }
         return;
       }
@@ -291,6 +327,20 @@ export function DashboardApp({
       </Box>
     );
   }
+
+  // Sessions from the configured logs directory — launcher logs excluded.
+  const sessions = useMemo(() => {
+    if (!logsDir || !fs.existsSync(logsDir)) return [];
+    const files = listLogFiles(logsDir, ['.log', '.txt']).filter(
+      (file) => !file.name.startsWith('Launcher_log'),
+    );
+    return sortSessions(
+      files.map((file) => ({
+        ...summarizeLog(fs.readFileSync(file.path, 'utf-8'), file.name),
+        path: file.path,
+      })),
+    );
+  }, [logsDir]);
 
   const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
   const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
@@ -751,6 +801,49 @@ export function DashboardApp({
     </SectionCard>
   );
 
+  const sessionsCard = (
+    <SectionCard title="Sessions">
+      {sessions.length === 0 ? (
+        <Text dimColor>
+          No logs directory configured — press p to open a file, or set a
+          default with s in the picker (or pass --logs-dir).
+        </Text>
+      ) : (
+        sessions.map((session, i) => {
+          const highlighted = i === Math.max(0, sessionIndex);
+          const active = file && session.logFileName === path.basename(file);
+          const prevScore = sessions[i - 1]?.score;
+          const deltaScore =
+            session.score !== undefined && prevScore !== undefined
+              ? session.score - prevScore
+              : undefined;
+          return (
+            <Text key={session.logFileName}>
+              {highlighted ? '▶ ' : '  '}
+              <Text color={highlighted ? 'cyan' : undefined} bold={highlighted}>
+                {parseLogTime(session.date) ?? session.logFileName}
+              </Text>
+              <Text dimColor>
+                {' — '}
+                {session.duration ?? '?'}
+                {session.fps
+                  ? ` · avg ${session.fps.avg.toFixed(1)} · P1 ${Math.round(session.fps.p1)} · P95 ${Math.round(session.fps.p95)}`
+                  : ''}
+                {session.score !== undefined
+                  ? ` · score ${session.score} ${session.grade ?? ''}`
+                  : ''}
+                {deltaScore !== undefined && deltaScore !== 0
+                  ? ` · ${deltaScore > 0 ? '▲ +' : '▼ '}${deltaScore}`
+                  : ''}
+                {active ? ' · (open)' : ''}
+              </Text>
+            </Text>
+          );
+        })
+      )}
+    </SectionCard>
+  );
+
   const sectionView =
     tab === 'session'
       ? analysis.launcherStats.isLauncherLog
@@ -758,7 +851,9 @@ export function DashboardApp({
         : sessionCard
       : tab === 'network'
         ? networkCard
-        : devicesCard;
+        : tab === 'devices'
+          ? devicesCard
+          : sessionsCard;
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>
