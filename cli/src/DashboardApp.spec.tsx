@@ -73,6 +73,7 @@ describe('DashboardApp', () => {
       parseLauncherLog: vi
         .fn()
         .mockReturnValue({ isLauncherLog: false, updateChecks: 0 }),
+      parseGameData: vi.fn().mockReturnValue({ rideOnCount: 0 }),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
@@ -321,6 +322,45 @@ describe('DashboardApp', () => {
     expect(lastFrame()).toContain(
       'q quit · 1-4 view · a-z world · l live · p open · r report · j JSON',
     );
+  });
+
+  describe('game card', () => {
+    it('shows equipment, events, plans and ride-ons on the session tab', async () => {
+      (mockMethods.parseGameData as ReturnType<typeof vi.fn>).mockReturnValue({
+        bikeId: '2346116422',
+        jerseyId: '3773958879',
+        trainingPlan: 'FTP Builder',
+        groupEvent: 'WTRL Team Time Trial - Zone35',
+        groupSubgroup: 'WTRL Team Time Trial - Zone35 (FRAPPE)',
+        rideOnCount: 3,
+        activityName: 'Free ride on: Shisa Shakedown',
+      });
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Game');
+      expect(frame).toContain('Free ride on: Shisa Shakedown');
+      expect(frame).toContain(
+        'WTRL Team Time Trial - Zone35 — WTRL Team Time Trial - Zone35 (FRAPPE)',
+      );
+      expect(frame).toContain('FTP Builder');
+      expect(frame).toContain('3');
+      expect(frame).toContain('Bike ID:');
+      expect(frame).toContain('2346116422');
+      expect(frame).toContain('Jersey ID:');
+    });
+
+    it('omits the card when the log has no game data', async () => {
+      (mockMethods.parseGameData as ReturnType<typeof vi.fn>).mockReturnValue({
+        rideOnCount: 0,
+      });
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2');
+      await tick();
+      expect(lastFrame()).not.toContain('Bike ID:');
+      expect(lastFrame()).not.toContain('Ride-ons:');
+    });
   });
 
   describe('section tabs', () => {

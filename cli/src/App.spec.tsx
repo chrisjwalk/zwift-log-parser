@@ -38,6 +38,7 @@ describe('App', () => {
       parseLauncherLog: vi
         .fn()
         .mockReturnValue({ isLauncherLog: false, updateChecks: 0 }),
+      parseGameData: vi.fn().mockReturnValue({ rideOnCount: 0 }),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
