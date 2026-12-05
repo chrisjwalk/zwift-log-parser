@@ -534,4 +534,58 @@ describe('ZwiftLogParser', () => {
       expect(result.find((d) => d.name === 'HR Strap')?.disconnects).toBe(1);
     });
   });
+
+  describe('parseAntRxFails', () => {
+    it('returns an empty list when no ANT failures are present', () => {
+      expect(parser.parseAntRxFails('no ant data')).toEqual([]);
+    });
+
+    it('counts failures per channel with the last event time, sorted by channel', () => {
+      const content = [
+        '[10:00:00] [ANT] Rx Fail on channel 1',
+        '[10:00:01] [ANT] Rx Fail on channel 1',
+        '[10:00:02] [ANT] Rx Fail on channel 0',
+        '[10:00:03] [ANT] Rx Fail on channel 1',
+      ].join('\n');
+      const result = parser.parseAntRxFails(content);
+      expect(result).toEqual([
+        { channel: 0, failures: 1, lastEventTime: '10:00:02' },
+        { channel: 1, failures: 3, lastEventTime: '10:00:03' },
+      ]);
+    });
+
+    it('ignores non-integer channel numbers', () => {
+      const result = parser.parseAntRxFails(
+        '[10:00:00] [ANT] Rx Fail on channel nope',
+      );
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('parseUdpMetrics', () => {
+    it('returns an empty list when no UDP metric lines are present', () => {
+      expect(parser.parseUdpMetrics('no udp data')).toEqual([]);
+    });
+
+    it('parses the four counters with their timestamps', () => {
+      const content = [
+        '[10:00:00] [INFO] UDP metrics {StC Rx: 35, Rx error: 0, CtS Tx: 300, Tx error: 0}',
+        '[10:01:00] [INFO] UDP metrics {StC Rx: 998, Rx error: 2, CtS Tx: 300, Tx error: 1}',
+      ].join('\n');
+      expect(parser.parseUdpMetrics(content)).toEqual([
+        { time: '10:00:00', stcRx: 35, rxError: 0, ctsTx: 300, txError: 0 },
+        { time: '10:01:00', stcRx: 998, rxError: 2, ctsTx: 300, txError: 1 },
+      ]);
+    });
+
+    it('skips malformed metric lines', () => {
+      const content = [
+        '[10:00:00] [INFO] UDP metrics {StC Rx: abc, Rx error: 0, CtS Tx: 300, Tx error: 0}',
+        '[10:01:00] [INFO] UDP metrics {StC Rx: 5, Rx error: 0, CtS Tx: 300, Tx error: 0}',
+      ].join('\n');
+      const result = parser.parseUdpMetrics(content);
+      expect(result).toHaveLength(1);
+      expect(result[0].stcRx).toBe(5);
+    });
+  });
 });

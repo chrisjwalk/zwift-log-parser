@@ -594,6 +594,17 @@ export function DashboardApp({
     </SectionCard>
   );
 
+  const udpSeries = analysis.udpMetrics.map((entry) => entry.stcRx);
+  const udpTotalRx = udpSeries.reduce((sum, value) => sum + value, 0);
+  const udpTotalTx = analysis.udpMetrics.reduce(
+    (sum, entry) => sum + entry.ctsTx,
+    0,
+  );
+  const udpErrors = analysis.udpMetrics.reduce(
+    (sum, entry) => sum + entry.rxError + entry.txError,
+    0,
+  );
+
   const networkCard = (
     <SectionCard title="Network">
       {analysis.networkStats ? (
@@ -609,6 +620,28 @@ export function DashboardApp({
         </>
       ) : (
         <Text dimColor>No network data.</Text>
+      )}
+      {udpSeries.length > 3 && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold dimColor>
+            UDP traffic — packets received per minute
+          </Text>
+          <Text color="cyan">
+            {asciichart.plot(
+              [
+                analysis.parser.downsampleData(
+                  udpSeries,
+                  layout.fullChartWidth,
+                ),
+              ],
+              { height: 6 },
+            )}
+          </Text>
+          <Text dimColor>
+            {udpSeries.length} intervals · {udpTotalRx} received · {udpTotalTx}{' '}
+            sent · {udpErrors} errors
+          </Text>
+        </Box>
       )}
     </SectionCard>
   );
@@ -647,6 +680,25 @@ export function DashboardApp({
         })
       ) : (
         <Text dimColor>No devices paired in this session.</Text>
+      )}
+      {analysis.antRxFails.length > 0 && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold dimColor>
+            ANT+ radio
+          </Text>
+          {analysis.antRxFails.map((entry) => {
+            const serious = entry.failures >= 100;
+            return (
+              <Text key={entry.channel}>
+                {'  '}chan {entry.channel}{' '}
+                <Text color={serious ? TIP_COLORS.serious : TIP_COLORS.warning}>
+                  {serious ? '⚠⚠' : '⚠'} {entry.failures} Rx failures · last{' '}
+                  {entry.lastEventTime ?? '?'}
+                </Text>
+              </Text>
+            );
+          })}
+        </Box>
       )}
     </SectionCard>
   );
