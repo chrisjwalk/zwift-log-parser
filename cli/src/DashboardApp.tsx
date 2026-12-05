@@ -45,11 +45,12 @@ import type { AppOptions } from './App.js';
 // chart into one world full-width; Esc steps back up a level.
 // ---------------------------------------------------------------------------
 
-type TabId = 'summary' | 'session' | 'network' | 'devices';
+type TabId = 'summary' | 'session' | 'performance' | 'network' | 'devices';
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'summary', label: 'Summary' },
   { id: 'session', label: 'Session' },
+  { id: 'performance', label: 'Performance' },
   { id: 'network', label: 'Network' },
   { id: 'devices', label: 'Devices' },
 ];
@@ -138,7 +139,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
 }
 
 const HELP_LINE =
-  'q quit · 1-4 view · a-z world · l live · p open · r report · j JSON';
+  'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON';
 
 export function DashboardApp({
   logfile,
@@ -283,7 +284,7 @@ export function DashboardApp({
         else setStatus('Open a log file first (p)');
         return;
       }
-      if (/^[1-4]$/.test(input)) {
+      if (/^[1-5]$/.test(input)) {
         const next = TABS[Number(input) - 1];
         if (next) {
           setTab(next.id);
@@ -416,6 +417,65 @@ export function DashboardApp({
     };
   }, [file, activitiesDir, analysis.content?.metadata?.logTime]);
 
+  const fitSession = fitData?.sessions[0];
+  const powerSeries = (fitData?.records ?? [])
+    .filter((record) => record.power !== undefined)
+    .map((record) => record.power as number);
+  const heartRateSeries = (fitData?.records ?? [])
+    .filter((record) => record.heartRate !== undefined)
+    .map((record) => record.heartRate as number);
+  const cadenceSeries = (fitData?.records ?? [])
+    .filter((record) => record.cadence !== undefined)
+    .map((record) => record.cadence as number);
+  const speedSeries = (fitData?.records ?? [])
+    .filter((record) => record.speed !== undefined)
+    .map((record) => record.speed as number);
+  const hasPowerData = powerSeries.some((value) => value > 0);
+  const hasHeartRateData = heartRateSeries.some((value) => value > 0);
+  const hasCadenceData = cadenceSeries.some((value) => value > 0);
+  const hasSpeedData = speedSeries.some((value) => value > 0);
+
+  const performanceSummaryCard = fitSession ? (
+    <SectionCard title="Performance">
+      <FieldRow
+        label="Distance:"
+        value={
+          fitSession.totalDistance !== undefined
+            ? `${fitSession.totalDistance.toFixed(1)} m`
+            : undefined
+        }
+      />
+      {hasPowerData && (
+        <FieldRow
+          label="Power:"
+          value={
+            fitSession.avgPower !== undefined
+              ? `${fitSession.avgPower} / ${fitSession.maxPower} W`
+              : undefined
+          }
+        />
+      )}
+      {hasHeartRateData && (
+        <FieldRow
+          label="Heart Rate:"
+          value={
+            fitSession.avgHeartRate !== undefined
+              ? `${fitSession.avgHeartRate} / ${fitSession.maxHeartRate} bpm`
+              : undefined
+          }
+        />
+      )}
+      <FieldRow
+        label="Calories:"
+        value={
+          fitSession.totalCalories !== undefined
+            ? String(fitSession.totalCalories)
+            : undefined
+        }
+      />
+    </SectionCard>
+  ) : null;
+
   const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
   const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
   const loaded = analysis.content !== null;
@@ -476,6 +536,10 @@ export function DashboardApp({
         sessions.length > 0
           ? 3 + Math.min(sessions.length, 5) + (sessions.length > 5 ? 1 : 0)
           : 0,
+    },
+    {
+      id: 'performance',
+      rows: fitSession ? 3 + 2 : 0,
     },
     {
       id: 'diagnostics',
@@ -660,6 +724,7 @@ export function DashboardApp({
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
       {shownInfoCards.has('sessions') && sessions.length > 0 && sessionsCard}
+      {shownInfoCards.has('performance') && performanceSummaryCard}
       {shownInfoCards.has('diagnostics') && activeDiagnosis && (
         <SectionCard title="Tips">
           {visibleTips.map((tip) => (
@@ -954,30 +1019,36 @@ export function DashboardApp({
                 : undefined
             }
           />
-          <FieldRow
-            label="Avg / Max Power:"
-            value={
-              fitSession.avgPower !== undefined
-                ? `${fitSession.avgPower} / ${fitSession.maxPower} W`
-                : undefined
-            }
-          />
-          <FieldRow
-            label="Avg / Max HR:"
-            value={
-              fitSession.avgHeartRate !== undefined
-                ? `${fitSession.avgHeartRate} / ${fitSession.maxHeartRate} bpm`
-                : undefined
-            }
-          />
-          <FieldRow
-            label="Avg Cadence:"
-            value={
-              fitSession.avgCadence !== undefined
-                ? `${fitSession.avgCadence} rpm`
-                : undefined
-            }
-          />
+          {hasPowerData && (
+            <FieldRow
+              label="Avg / Max Power:"
+              value={
+                fitSession.avgPower !== undefined
+                  ? `${fitSession.avgPower} / ${fitSession.maxPower} W`
+                  : undefined
+              }
+            />
+          )}
+          {hasHeartRateData && (
+            <FieldRow
+              label="Avg / Max HR:"
+              value={
+                fitSession.avgHeartRate !== undefined
+                  ? `${fitSession.avgHeartRate} / ${fitSession.maxHeartRate} bpm`
+                  : undefined
+              }
+            />
+          )}
+          {hasCadenceData && (
+            <FieldRow
+              label="Avg Cadence:"
+              value={
+                fitSession.avgCadence !== undefined
+                  ? `${fitSession.avgCadence} rpm`
+                  : undefined
+              }
+            />
+          )}
           <FieldRow
             label="Ascent:"
             value={
@@ -994,22 +1065,12 @@ export function DashboardApp({
                 : undefined
             }
           />
-          {fitData.records.some((record) => record.power !== undefined) &&
-            renderFitChart(
-              'Power (W)',
-              fitData.records
-                .filter((record) => record.power !== undefined)
-                .map((record) => record.power as number),
-              'yellow',
-            )}
-          {fitData.records.some((record) => record.heartRate !== undefined) &&
-            renderFitChart(
-              'Heart rate (bpm)',
-              fitData.records
-                .filter((record) => record.heartRate !== undefined)
-                .map((record) => record.heartRate as number),
-              'red',
-            )}
+          {hasPowerData && renderFitChart('Power (W)', powerSeries, 'yellow')}
+          {hasHeartRateData &&
+            renderFitChart('Heart rate (bpm)', heartRateSeries, 'red')}
+          {hasCadenceData &&
+            renderFitChart('Cadence (rpm)', cadenceSeries, 'green')}
+          {hasSpeedData && renderFitChart('Speed (m/s)', speedSeries, 'blue')}
         </>
       ) : (
         <Text dimColor>No session summary in this activity file.</Text>
@@ -1028,6 +1089,15 @@ export function DashboardApp({
           {performanceCard}
         </Box>
       )
+    ) : tab === 'performance' ? (
+      (performanceCard ?? (
+        <SectionCard title="Performance">
+          <Text dimColor>
+            No matching .fit activity for this log - ride files live in the
+            activities directory (see --activities-dir).
+          </Text>
+        </SectionCard>
+      ))
     ) : tab === 'network' ? (
       networkCard
     ) : (
