@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.5.0...zwift-log-parser-v0.6.0) (2026-12-05)
+
+
+### Features
+
+* configurable logs directory, live toggle in the UI, launcher log card ([#86](https://github.com/chrisjwalk/zwift-log-parser/issues/86)) ([850d31a](https://github.com/chrisjwalk/zwift-log-parser/commit/850d31a6ef0d937351432d51bf025d7339d7c549))
+* live view mode — --watch re-parses the log as Zwift writes ([#82](https://github.com/chrisjwalk/zwift-log-parser/issues/82)) ([befd9fd](https://github.com/chrisjwalk/zwift-log-parser/commit/befd9fdfab1289698f278be6d58ab38630398ca1)), closes [#81](https://github.com/chrisjwalk/zwift-log-parser/issues/81)
+* report radio failures (ANT+) and per-minute UDP traffic ([#78](https://github.com/chrisjwalk/zwift-log-parser/issues/78)) ([b6ea0ba](https://github.com/chrisjwalk/zwift-log-parser/commit/b6ea0baa1dd4d662248b634029b4dd14df8cdb3d)), closes [#77](https://github.com/chrisjwalk/zwift-log-parser/issues/77)
+* sessions card lists every log in the configured directory ([#89](https://github.com/chrisjwalk/zwift-log-parser/issues/89)) ([3dcd3a5](https://github.com/chrisjwalk/zwift-log-parser/commit/3dcd3a54c09cc23321327092aad29822676c5842)), closes [#87](https://github.com/chrisjwalk/zwift-log-parser/issues/87)
+
+
+### Bug Fixes
+
+* dashboard fits any terminal height — capped tips, collapsible chart ([#80](https://github.com/chrisjwalk/zwift-log-parser/issues/80)) ([330c36b](https://github.com/chrisjwalk/zwift-log-parser/commit/330c36b53b9f2bf4956987a74dc379c7650f2970))
+* pass the logs directory to the dashboard so the sessions card shows ([#90](https://github.com/chrisjwalk/zwift-log-parser/issues/90)) ([6241936](https://github.com/chrisjwalk/zwift-log-parser/commit/62419362f150ca88e60f215c89f8925947a044c2)), closes [#87](https://github.com/chrisjwalk/zwift-log-parser/issues/87)
+
 ## [0.5.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.4.2...zwift-log-parser-v0.5.0) (2026-12-05)
 
 

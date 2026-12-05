@@ -1,6 +1,6 @@
 {
   "name": "zwift-log-parser",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "TypeScript console application for parsing Zwift log files",
   "main": "dist/cli/main.js",
   "type": "module",
