@@ -5,3 +5,4 @@ export * from './lib/diagnostics';
 export * from './lib/comparison';
 export * from './lib/recent-logs';
 export * from './lib/config';
+export * from './lib/fit';
