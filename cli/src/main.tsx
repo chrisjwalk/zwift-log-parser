@@ -1,11 +1,13 @@
 import {
   ZwiftLogParser,
   generateComparisonReportHtml,
+  loadConfig,
   summarizeLog,
 } from '@zwift-log-parser/core';
 import type { ComparisonSession } from '@zwift-log-parser/core';
 import chalk from 'chalk';
 import { createProgram } from './cli-options.js';
+import { resolveDefaultLogfile } from './default-logfile.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { render } from 'ink';
@@ -62,7 +64,7 @@ const main = async (): Promise<void> => {
     routes: options.routes,
     metadata: options.metadata,
   };
-  const logfile = program.args[0];
+  let logfile = program.args[0];
   const explicitReportPath =
     typeof options.report === 'string' ? options.report : undefined;
   const reportTarget = explicitReportPath ?? logfile;
@@ -70,6 +72,20 @@ const main = async (): Promise<void> => {
     reportTarget !== undefined &&
     fs.existsSync(reportTarget) &&
     fs.statSync(reportTarget).isDirectory();
+
+  // With a configured logs directory, a bare interactive launch opens the
+  // current Log.txt directly — the picker stays one p away.
+  if (
+    !logfile &&
+    !reportTargetIsDirectory &&
+    resolveTuiMode({
+      env: process.env,
+      stdoutIsTTY: Boolean(process.stdout.isTTY),
+      staticFlag: options.static,
+    }) === 'interactive'
+  ) {
+    logfile = resolveDefaultLogfile(options.logsDir, loadConfig().logsDir);
+  }
 
   const mode = resolveTuiMode({
     env: process.env,

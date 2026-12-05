@@ -144,6 +144,10 @@ tips card, still visible in their own world drill). The layout is
 responsive — two columns on wide terminals, stacked on medium ones, and
 the lower-priority cards drop away on small windows so nothing scrolls.
 
+Once a default logs directory is configured (`--logs-dir`, the config
+file, or `s` in the picker), a bare launch opens the current `Log.txt`
+directly — the picker stays one `p` away.
+
 Pass `--watch` to enter live mode: the dashboard polls the log every two
 seconds and re-parses in place as Zwift writes to it (a green `● live`
 indicator shows in the header).
