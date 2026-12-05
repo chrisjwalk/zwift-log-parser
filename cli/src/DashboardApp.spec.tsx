@@ -1,8 +1,17 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZwiftLogParser } from '@zwift-log-parser/core';
 import { DashboardApp } from './DashboardApp.js';
@@ -472,6 +481,48 @@ describe('DashboardApp', () => {
       stdin.write('\x1b');
       await tick();
       expect(lastFrame()).toContain('FPS — whole session');
+    });
+  });
+
+  describe('performance card', () => {
+    let actsDir: string;
+
+    beforeEach(() => {
+      actsDir = mkdtempSync(join(tmpdir(), 'zlp-acts-'));
+    });
+
+    afterEach(() => {
+      rmSync(actsDir, { recursive: true, force: true });
+    });
+
+    it('shows fit stats when a matching activity exists', async () => {
+      // the fake log's Log Time is 20:54:03 2026-01-07
+      copyFileSync(
+        join(__dirname, '__fixtures__', 'synthetic.fit'),
+        join(actsDir, '2026-01-07-20-54-03.fit'),
+      );
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('2');
+      // the fit parse is async — poll until the card lands (bounded)
+      let frame = '';
+      for (let i = 0; i < 20 && !frame.includes('Performance'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('Performance — .fit activity');
+      expect(frame).toContain('Elapsed:');
+      expect(frame).toContain('3600 s');
+      expect(frame).toContain('Calories:');
+      expect(frame).toContain('310');
+      expect(frame).toContain('Power (W)');
+      expect(frame).toContain('Heart rate (bpm)');
+    });
+
+    it('omits the card without a matching activity', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2');
+      await tick();
+      expect(lastFrame()).not.toContain('Performance — .fit activity');
     });
   });
 

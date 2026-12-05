@@ -8,12 +8,16 @@ import {
   diagnoseSession,
   listLogFiles,
   loadConfig,
+  matchFitFile,
+  parseFit,
   parseLogTime,
+  parseLogTimeToDate,
   loadRecentLogs,
   saveConfig,
   saveRecentLog,
   sortSessions,
   summarizeLog,
+  type FitFile,
 } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
 import {
@@ -74,6 +78,7 @@ interface DashboardAppProps {
   configFile?: string;
   /** Directory the Sessions tab lists (the configured logs dir). */
   logsDir?: string;
+  activitiesDir?: string;
 }
 
 interface HeroTileProps {
@@ -150,6 +155,7 @@ export function DashboardApp({
   watchIntervalMs = 2000,
   configFile,
   logsDir,
+  activitiesDir,
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
   const [pickerOpen, setPickerOpen] = useState(logfile === null);
@@ -385,6 +391,30 @@ export function DashboardApp({
       )}
     </SectionCard>
   );
+
+  const [fitData, setFitData] = useState<FitFile | null>(null);
+
+  // Match the open log to its .fit activity file and parse the telemetry.
+  useEffect(() => {
+    let cancelled = false;
+    setFitData(null);
+    const logTime = analysis.content?.metadata?.logTime;
+    if (file && activitiesDir && logTime) {
+      const logDate = parseLogTimeToDate(logTime);
+      const match = logDate ? matchFitFile(activitiesDir, logDate) : null;
+      if (match) {
+        // an exact-size copy: Buffer.buffer can expose the whole pool
+        parseFit(Uint8Array.from(fs.readFileSync(match)).buffer)
+          .then((fit) => {
+            if (!cancelled) setFitData(fit);
+          })
+          .catch(() => {});
+      }
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [file, activitiesDir, analysis.content?.metadata?.logTime]);
 
   const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
   const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
@@ -889,6 +919,104 @@ export function DashboardApp({
     </SectionCard>
   ) : null;
 
+  const fitSession = fitData?.sessions[0];
+
+  const renderFitChart = (label: string, values: number[], color: string) => (
+    <Box flexDirection="column">
+      <Text color={color} bold>
+        {label}
+      </Text>
+      <Text color={color}>
+        {asciichart.plot(analysis.parser.downsampleData(values, 50), {
+          height: 6,
+        })}
+      </Text>
+    </Box>
+  );
+
+  const performanceCard = fitData && (
+    <SectionCard title="Performance — .fit activity">
+      {fitSession ? (
+        <>
+          <FieldRow
+            label="Distance:"
+            value={
+              fitSession.totalDistance !== undefined
+                ? `${fitSession.totalDistance.toFixed(1)} m`
+                : undefined
+            }
+          />
+          <FieldRow
+            label="Elapsed:"
+            value={
+              fitSession.totalElapsedTime !== undefined
+                ? `${Math.round(fitSession.totalElapsedTime)} s`
+                : undefined
+            }
+          />
+          <FieldRow
+            label="Avg / Max Power:"
+            value={
+              fitSession.avgPower !== undefined
+                ? `${fitSession.avgPower} / ${fitSession.maxPower} W`
+                : undefined
+            }
+          />
+          <FieldRow
+            label="Avg / Max HR:"
+            value={
+              fitSession.avgHeartRate !== undefined
+                ? `${fitSession.avgHeartRate} / ${fitSession.maxHeartRate} bpm`
+                : undefined
+            }
+          />
+          <FieldRow
+            label="Avg Cadence:"
+            value={
+              fitSession.avgCadence !== undefined
+                ? `${fitSession.avgCadence} rpm`
+                : undefined
+            }
+          />
+          <FieldRow
+            label="Ascent:"
+            value={
+              fitSession.totalAscent !== undefined
+                ? `${fitSession.totalAscent} m`
+                : undefined
+            }
+          />
+          <FieldRow
+            label="Calories:"
+            value={
+              fitSession.totalCalories !== undefined
+                ? String(fitSession.totalCalories)
+                : undefined
+            }
+          />
+          {fitData.records.some((record) => record.power !== undefined) &&
+            renderFitChart(
+              'Power (W)',
+              fitData.records
+                .filter((record) => record.power !== undefined)
+                .map((record) => record.power as number),
+              'yellow',
+            )}
+          {fitData.records.some((record) => record.heartRate !== undefined) &&
+            renderFitChart(
+              'Heart rate (bpm)',
+              fitData.records
+                .filter((record) => record.heartRate !== undefined)
+                .map((record) => record.heartRate as number),
+              'red',
+            )}
+        </>
+      ) : (
+        <Text dimColor>No session summary in this activity file.</Text>
+      )}
+    </SectionCard>
+  );
+
   const sectionView =
     tab === 'session' ? (
       analysis.launcherStats.isLauncherLog ? (
@@ -897,6 +1025,7 @@ export function DashboardApp({
         <Box flexDirection="column">
           {sessionCard}
           {gameCard}
+          {performanceCard}
         </Box>
       )
     ) : tab === 'network' ? (

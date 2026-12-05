@@ -6,3 +6,4 @@ export * from './lib/comparison';
 export * from './lib/recent-logs';
 export * from './lib/config';
 export * from './lib/fit';
+export * from './lib/fit-directory';
