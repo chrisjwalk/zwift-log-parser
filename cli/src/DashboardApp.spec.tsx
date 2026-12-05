@@ -186,8 +186,8 @@ describe('DashboardApp', () => {
     for (const label of [
       '1. Summary',
       '2. Session',
-      '3. Network',
-      '4. Devices',
+      '4. Network',
+      '5. Devices',
     ]) {
       expect(frame).toContain(label);
     }
@@ -408,15 +408,15 @@ describe('DashboardApp', () => {
       expect(frame).not.toContain('FPS — whole session');
     });
 
-    it('3 opens the network card', async () => {
+    it('4 opens the network card', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       expect(lastFrame()).toContain('TCP Disconnects:');
       expect(lastFrame()).toContain('UDP Timeouts:');
     });
 
-    it('3 shows the UDP traffic time series with totals', async () => {
+    it('4 shows the UDP traffic time series with totals', async () => {
       (mockMethods.parseUdpMetrics as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           { time: '10:00:00', stcRx: 35, rxError: 0, ctsTx: 300, txError: 0 },
@@ -426,7 +426,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('UDP traffic');
@@ -436,7 +436,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('2 errors');
     });
 
-    it('4 shows ANT+ radio failures per channel', async () => {
+    it('5 shows ANT+ radio failures per channel', async () => {
       (mockMethods.parseAntRxFails as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           { channel: 0, failures: 4194, lastEventTime: '21:55:02' },
@@ -444,7 +444,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('ANT+ radio');
@@ -454,9 +454,9 @@ describe('DashboardApp', () => {
       expect(frame).toContain('⚠ 12 Rx failures');
     });
 
-    it('4 opens the devices card with roles', async () => {
+    it('5 opens the devices card with roles', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       expect(lastFrame()).toContain('Wahoo KICKR B087');
       expect(lastFrame()).toContain('Power, Cadence, Controllable Trainer');
@@ -474,7 +474,7 @@ describe('DashboardApp', () => {
         },
       ]);
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       expect(lastFrame()).toContain('⚠ 2 disconnects · 2 reconnects');
       expect(lastFrame()).toContain('last 21:55:02');
@@ -538,6 +538,26 @@ describe('DashboardApp', () => {
       expect(frame).toContain('310');
       expect(frame).toContain('Power (W)');
       expect(frame).toContain('Heart rate (bpm)');
+    });
+
+    it('3 opens the full performance tab with charts', async () => {
+      copyFileSync(
+        join(__dirname, '__fixtures__', 'synthetic.fit'),
+        join(actsDir, '2026-01-07-20-54-03.fit'),
+      );
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('3');
+      let frame = '';
+      for (let i = 0; i < 20 && !frame.includes('Performance'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('Performance — .fit activity');
+      expect(frame).toContain('Power (W)');
+      expect(frame).toContain('Heart rate (bpm)');
+      expect(frame).toContain('Cadence (rpm)');
+      expect(frame).toContain('Speed (m/s)');
+      expect(frame).not.toContain('FPS — whole session');
     });
 
     it('omits the card without a matching activity', async () => {
