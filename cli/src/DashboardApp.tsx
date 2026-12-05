@@ -1,14 +1,19 @@
-import React, { useEffect, useState, type ReactNode } from 'react';
+import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Box, Text, useInput } from 'ink';
 import * as fs from 'fs';
+import * as path from 'path';
 import * as asciichart from 'asciichart';
 import {
   ZwiftLogParser,
   diagnoseSession,
+  listLogFiles,
   loadConfig,
+  parseLogTime,
   loadRecentLogs,
   saveConfig,
   saveRecentLog,
+  sortSessions,
+  summarizeLog,
 } from '@zwift-log-parser/core';
 import { Banner } from './components/Banner.js';
 import {
@@ -67,6 +72,8 @@ interface DashboardAppProps {
   watchIntervalMs?: number;
   /** Config file path (test seam). */
   configFile?: string;
+  /** Directory the Sessions tab lists (the configured logs dir). */
+  logsDir?: string;
 }
 
 interface HeroTileProps {
@@ -142,12 +149,14 @@ export function DashboardApp({
   watch = false,
   watchIntervalMs = 2000,
   configFile,
+  logsDir,
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
   const [pickerOpen, setPickerOpen] = useState(logfile === null);
   const [tab, setTab] = useState<TabId>('summary');
   const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
   const [status, setStatus] = useState<string | null>(null);
+  const [sessionIndex, setSessionIndex] = useState(-1);
   const [watching, setWatching] = useState(
     () => watch || loadConfig(configFile).watch === true,
   );
@@ -223,6 +232,25 @@ export function DashboardApp({
         onExit();
         return;
       }
+      if (tab === 'summary' && newestSessions.length > 0) {
+        if (key.upArrow) {
+          setSessionIndex((i) => Math.max(0, i - 1));
+          return;
+        }
+        if (key.downArrow) {
+          setSessionIndex((i) => Math.min(newestSessions.length - 1, i + 1));
+          return;
+        }
+        if (key.return) {
+          const session = newestSessions[Math.max(0, sessionIndex)];
+          if (session && session.path) {
+            setFile(session.path);
+            setWorldIndex(-1);
+            setStatus(`Opened ${session.logFileName}`);
+          }
+          return;
+        }
+      }
       if (input === 'l') {
         if (!file) {
           setStatus('Open a log file first (p)');
@@ -292,6 +320,66 @@ export function DashboardApp({
     );
   }
 
+  // Sessions from the configured logs directory — launcher logs excluded.
+  const sessions = useMemo(() => {
+    if (!logsDir || !fs.existsSync(logsDir)) return [];
+    const files = listLogFiles(logsDir, ['.log', '.txt']).filter(
+      (file) => !file.name.startsWith('Launcher_log'),
+    );
+    return sortSessions(
+      files.map((file) => ({
+        ...summarizeLog(fs.readFileSync(file.path, 'utf-8'), file.name),
+        path: file.path,
+      })),
+    );
+  }, [logsDir]);
+
+  const newestSessions = useMemo(
+    () => [...sessions].reverse().slice(0, 5),
+    [sessions],
+  );
+
+  const sessionsCard = (
+    <SectionCard title="Sessions">
+      {newestSessions.map((session, i) => {
+        const highlighted = i === Math.max(0, sessionIndex);
+        const active = file && session.logFileName === path.basename(file);
+        const prevScore = sessions[sessions.indexOf(session) - 1]?.score;
+        const deltaScore =
+          session.score !== undefined && prevScore !== undefined
+            ? session.score - prevScore
+            : undefined;
+        return (
+          <Text key={session.logFileName}>
+            {highlighted ? '▶ ' : '  '}
+            <Text color={highlighted ? 'cyan' : undefined} bold={highlighted}>
+              {parseLogTime(session.date) ?? session.logFileName}
+            </Text>
+            <Text dimColor>
+              {' — '}
+              {session.duration ?? '?'}
+              {session.fps
+                ? ` · avg ${session.fps.avg.toFixed(1)} · P1 ${Math.round(session.fps.p1)}`
+                : ''}
+              {session.score !== undefined
+                ? ` · score ${session.score} ${session.grade ?? ''}`
+                : ''}
+              {deltaScore !== undefined && deltaScore !== 0
+                ? ` · ${deltaScore > 0 ? '▲ +' : '▼ '}${deltaScore}`
+                : ''}
+              {active ? ' · (open)' : ''}
+            </Text>
+          </Text>
+        );
+      })}
+      {sessions.length > 5 && (
+        <Text dimColor>
+          +{sessions.length - 5} older sessions in the picker
+        </Text>
+      )}
+    </SectionCard>
+  );
+
   const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
   const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
   const loaded = analysis.content !== null;
@@ -346,6 +434,13 @@ export function DashboardApp({
   const infoBudget = Math.max(0, termHeight - fixedChromeRows);
   // Each card's true height: title + content rows + top/bottom borders (3).
   const infoCards = [
+    {
+      id: 'sessions',
+      rows:
+        sessions.length > 0
+          ? 3 + Math.min(sessions.length, 5) + (sessions.length > 5 ? 1 : 0)
+          : 0,
+    },
     {
       id: 'diagnostics',
       rows: activeDiagnosis
@@ -528,6 +623,7 @@ export function DashboardApp({
       flexDirection="column"
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
+      {shownInfoCards.has('sessions') && sessions.length > 0 && sessionsCard}
       {shownInfoCards.has('diagnostics') && activeDiagnosis && (
         <SectionCard title="Tips">
           {visibleTips.map((tip) => (

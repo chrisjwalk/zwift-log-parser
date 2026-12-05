@@ -707,6 +707,55 @@ describe('DashboardApp', () => {
     expect(frame).toContain('video cooldown samples');
   });
 
+  describe('sessions card', () => {
+    it('lists the configured directory sessions in the summary', () => {
+      const sessionsDir = mkdtempSync(join(tmpdir(), 'zlp-sessions-'));
+      writeFileSync(
+        join(sessionsDir, 'Log (old 1).txt'),
+        '[10:00:00] Log Time: 10:00:00 2026-01-07',
+      );
+      writeFileSync(
+        join(sessionsDir, 'Log.txt'),
+        '[11:00:00] Log Time: 11:00:00 2026-01-08',
+      );
+      writeFileSync(join(sessionsDir, 'Launcher_log.txt'), 'Launcher: x');
+      const { lastFrame } = renderApp({ logsDir: sessionsDir });
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Sessions');
+      expect(frame).toContain('2026-01-08 11:00:00');
+      expect(frame).toContain('2026-01-07 10:00:00');
+      expect(frame).not.toContain('Launcher_log');
+      rmSync(sessionsDir, { recursive: true, force: true });
+    });
+
+    it('loads the highlighted session on enter from the summary', async () => {
+      const sessionsDir = mkdtempSync(join(tmpdir(), 'zlp-sessions-'));
+      writeFileSync(
+        join(sessionsDir, 'Log (old 1).txt'),
+        '[10:00:00] Log Time: 10:00:00 2026-01-07',
+      );
+      writeFileSync(
+        join(sessionsDir, 'Log.txt'),
+        '[11:00:00] Log Time: 11:00:00 2026-01-08',
+      );
+      const { stdin, lastFrame } = renderApp({ logsDir: sessionsDir });
+      stdin.write('\x1b[A'); // up → newest first list: highlight stays top
+      await tick();
+      stdin.write('\r');
+      await tick();
+      expect(mockMethods.parseFile).toHaveBeenCalledWith(
+        join(sessionsDir, 'Log.txt'),
+      );
+      expect(lastFrame()).toContain('FPS — whole session');
+      rmSync(sessionsDir, { recursive: true, force: true });
+    });
+
+    it('omits the card when no directory is configured', () => {
+      const { lastFrame } = renderApp();
+      expect(lastFrame()).not.toContain('Sessions');
+    });
+  });
+
   it('hides the right cards on very narrow terminals', () => {
     const { lastFrame } = renderApp({
       terminalSize: { width: 50, height: 30 },
