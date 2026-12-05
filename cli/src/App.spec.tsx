@@ -46,6 +46,10 @@ describe('App', () => {
       }),
       downsampleData: vi.fn().mockImplementation((data: number[]) => data),
       calculateDuration: vi.fn().mockReturnValue('30m 0s'),
+      timeToSeconds: vi.fn().mockImplementation((t: string) => {
+        const [h, m, s] = t.split(':').map(Number);
+        return h * 3600 + m * 60 + s;
+      }),
     } as unknown as ZwiftLogParser;
     parserFactory = () => mockMethods;
   });

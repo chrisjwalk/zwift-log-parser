@@ -111,7 +111,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   return (
     <Text>
       {'  '}
-      {label.padEnd(16)}
+      {label.padEnd(17)}
       <Text color="cyan">{value}</Text>
     </Text>
   );
@@ -235,7 +235,7 @@ export function DashboardApp({
 
   // Placeholder mode never asks the parser for stats — no log, no chart.
   const sessionFps = analysis.content
-    ? analysis.parser.calculateFpsStats(entries.map((entry) => entry.fps))
+    ? analysis.performanceFps
     : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
   const hasFps = options.fps && sessionFps.count > 0;
 
@@ -410,59 +410,45 @@ export function DashboardApp({
     </Box>
   );
 
+  // The info column gets its own height budget so the dashboard never
+  // scrolls: cards render top-down by priority and the rest are omitted
+  // when the terminal runs out of room.
+  const fixedChromeRows = 8; // header + nav + tiles + footer
+  const infoBudget = Math.max(0, termHeight - fixedChromeRows);
+  const infoCards = [
+    { id: 'diagnostics', rows: activeDiagnosis ? 2 + tipRows : 0 },
+    { id: 'session', rows: 6 },
+    { id: 'network', rows: analysis.networkStats ? 4 : 0 },
+    {
+      id: 'devices',
+      rows: analysis.devices.length > 0 ? 2 + analysis.devices.length : 0,
+    },
+    {
+      id: 'worlds',
+      rows:
+        worlds.length === 0 && options.routes && analysis.worlds.length > 0
+          ? 2 + analysis.worlds.length
+          : 0,
+    },
+  ];
+  const shownInfoCards = new Set<string>();
+  let usedInfoRows = 0;
+  for (const card of infoCards) {
+    if (usedInfoRows + card.rows <= infoBudget) {
+      usedInfoRows += card.rows;
+      shownInfoCards.add(card.id);
+    } else {
+      break;
+    }
+  }
+
   const infoSection = (
     <Box
       flexDirection="column"
       marginBottom={1}
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
-      <SectionCard title="Session">
-        <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
-        <FieldRow label="Duration:" value={analysis.sessionDuration} />
-        <FieldRow label="GPU:" value={metadata?.gpu} />
-        <FieldRow label="Resolution:" value={metadata?.resolution} />
-        <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
-        <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
-      </SectionCard>
-      <SectionCard title="Network">
-        {analysis.networkStats && (
-          <>
-            <FieldRow
-              label="TCP Disconnects:"
-              value={String(analysis.networkStats.tcpDisconnects)}
-            />
-            <FieldRow
-              label="UDP Timeouts:"
-              value={String(analysis.networkStats.udpTimeouts)}
-            />
-          </>
-        )}
-      </SectionCard>
-      <SectionCard title="Devices">
-        {analysis.devices.map((device) => {
-          const flaky = analysis.deviceStats.some(
-            (entry) => entry.name === device.name && entry.disconnects > 0,
-          );
-          return (
-            <Text key={device.name}>
-              {'  '}
-              {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
-              {flaky && <Text color={TIP_COLORS.warning}> ⚠</Text>}
-            </Text>
-          );
-        })}
-      </SectionCard>
-      {worlds.length === 0 && options.routes && analysis.worlds.length > 0 && (
-        <SectionCard title="Worlds">
-          {analysis.worlds.map((world) => (
-            <Text key={world.name}>
-              {'  '}
-              {world.name} — {world.activities.map((a) => a.name).join(' · ')}
-            </Text>
-          ))}
-        </SectionCard>
-      )}
-      {activeDiagnosis && (
+      {shownInfoCards.has('diagnostics') && activeDiagnosis && (
         <SectionCard title="Diagnostics">
           <Text>
             {'  '}
@@ -476,6 +462,13 @@ export function DashboardApp({
             <Text color={TIP_COLORS[GRADE_SEVERITY[activeDiagnosis.grade]]}>
               {activeDiagnosis.grade} · {GRADE_LABELS[activeDiagnosis.grade]}
             </Text>
+            {analysis.videoExcludedSamples > 0 && (
+              <Text dimColor>
+                {' '}
+                · {analysis.videoExcludedSamples} video cooldown samples
+                excluded
+              </Text>
+            )}
           </Text>
           {visibleTips.map((tip) => (
             <Text key={tip.text}>
@@ -488,11 +481,60 @@ export function DashboardApp({
           )}
         </SectionCard>
       )}
+      {shownInfoCards.has('session') && (
+        <SectionCard title="Session">
+          <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
+          <FieldRow label="Duration:" value={analysis.sessionDuration} />
+          <FieldRow label="GPU:" value={metadata?.gpu} />
+          <FieldRow label="Resolution:" value={metadata?.resolution} />
+          <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
+          <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
+        </SectionCard>
+      )}
+      {shownInfoCards.has('network') && analysis.networkStats && (
+        <SectionCard title="Network">
+          <FieldRow
+            label="TCP Disconnects:"
+            value={String(analysis.networkStats.tcpDisconnects)}
+          />
+          <FieldRow
+            label="UDP Timeouts:"
+            value={String(analysis.networkStats.udpTimeouts)}
+          />
+        </SectionCard>
+      )}
+      {shownInfoCards.has('devices') && (
+        <SectionCard title="Devices">
+          {analysis.devices.map((device) => {
+            const flaky = analysis.deviceStats.some(
+              (entry) => entry.name === device.name && entry.disconnects > 0,
+            );
+            return (
+              <Text key={device.name}>
+                {'  '}
+                {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+                {flaky && <Text color={TIP_COLORS.warning}> ⚠</Text>}
+              </Text>
+            );
+          })}
+        </SectionCard>
+      )}
+      {shownInfoCards.has('worlds') &&
+        worlds.length === 0 &&
+        options.routes &&
+        analysis.worlds.length > 0 && (
+          <SectionCard title="Worlds">
+            {analysis.worlds.map((world) => (
+              <Text key={world.name}>
+                {'  '}
+                {world.name} — {world.activities.map((a) => a.name).join(' · ')}
+              </Text>
+            ))}
+          </SectionCard>
+        )}
       {!loaded && <Text dimColor>Open a log file to see its details.</Text>}
     </Box>
   );
-
-  // --- Section tabs: one report-style card per section, full width ---
 
   const sessionCard = (
     <SectionCard title="Session">

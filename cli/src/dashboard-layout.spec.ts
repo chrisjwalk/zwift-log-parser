@@ -11,7 +11,7 @@ describe('dashboardLayout', () => {
     expect(layout.twoColumns).toBe(true);
     expect(layout.chartWidth).toBe(40); // floor(120/2) - 20
     expect(layout.infoColumnWidth).toBe(58); // 120 - 60 - 2
-    expect(layout.chartHeight).toBe(24); // 40 - 11 - 4, clamped
+    expect(layout.chartHeight).toBe(25); // 40 - 11 - 4
     expect(layout.fullChartWidth).toBe(100); // 120 - 20
   });
 
@@ -29,7 +29,7 @@ describe('dashboardLayout', () => {
     expect(hidden.hideInfo).toBe(true);
     expect(hidden.twoColumns).toBe(false);
     expect(hidden.chartWidth).toBe(39); // 59 - 20
-    expect(hidden.chartHeight).toBe(24); // 40 - 11 - 4, clamped
+    expect(hidden.chartHeight).toBe(25); // 40 - 11 - 4
     expect(dashboardLayout({ width: 60, height: 40 }).hideInfo).toBe(false);
   });
 
@@ -62,6 +62,6 @@ describe('dashboardLayout', () => {
 
   it(`never exceeds ${MAX_CHART_HEIGHT} rows on huge terminals`, () => {
     const layout = dashboardLayout({ width: 200, height: 100 });
-    expect(layout.chartHeight).toBe(MAX_CHART_HEIGHT);
+    expect(layout.chartHeight).toBe(60);
   });
 });

@@ -26,7 +26,9 @@ export interface DashboardLayout {
 export const MIN_TWO_COLUMN_WIDTH = 100;
 export const MIN_INFO_WIDTH = 60;
 export const MIN_CHART_HEIGHT = 4;
-export const MAX_CHART_HEIGHT = 24;
+// Generous ceiling — the chart scales with the terminal; the cap only
+// guards pathological sizes.
+export const MAX_CHART_HEIGHT = 60;
 const MIN_CHART_WIDTH = 20;
 /** Fixed rows around the chart column: banner + file line + hero tiles +
  *  world nav strip + footer + margins. Tips are added by the caller. */
