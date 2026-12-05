@@ -85,6 +85,7 @@ export function useLogAnalysis(
   logfile: string | undefined,
   options: AppOptions,
   parserFactory: () => ZwiftLogParser = () => new ZwiftLogParser(),
+  revision = 0,
 ): LogAnalysis {
   return useMemo(() => {
     const parser = parserFactory();
@@ -190,5 +191,5 @@ export function useLogAnalysis(
         networkStats: undefined,
       };
     }
-  }, [logfile, options, parserFactory]);
+  }, [logfile, options, parserFactory, revision]);
 }

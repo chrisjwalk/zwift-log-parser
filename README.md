@@ -131,6 +131,10 @@ actions only:
 | `j`     | Write the JSON output to `<log>.json`                                            |
 | `q`     | Quit                                                                             |
 
+Pass `--watch` to enter live mode: the dashboard polls the log every two
+seconds and re-parses in place as Zwift writes to it (a green `● live`
+indicator shows in the header).
+
 Static mode (the full vertical detail view, render once and exit) is used
 automatically when output is piped or in CI, and can be forced with
 `--static` or `ZLP_TUI=static`; use `ZLP_TUI=interactive` to force the

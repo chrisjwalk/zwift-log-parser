@@ -1,5 +1,6 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
 import { Box, Text, useInput } from 'ink';
+import * as fs from 'fs';
 import * as asciichart from 'asciichart';
 import {
   ZwiftLogParser,
@@ -58,6 +59,10 @@ interface DashboardAppProps {
   pickerStartDir?: string;
   /** Test seam — where recently opened logs are remembered. */
   recentLogsPath?: string;
+  /** Live mode — poll the log for changes and re-parse. */
+  watch?: boolean;
+  /** Poll interval for live mode (test seam). @default 2000 */
+  watchIntervalMs?: number;
 }
 
 interface HeroTileProps {
@@ -129,6 +134,8 @@ export function DashboardApp({
   terminalSize,
   pickerStartDir,
   recentLogsPath,
+  watch = false,
+  watchIntervalMs = 2000,
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
   const [pickerOpen, setPickerOpen] = useState(logfile === null);
@@ -136,7 +143,46 @@ export function DashboardApp({
   const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
   const [status, setStatus] = useState<string | null>(null);
 
-  const analysis = useLogAnalysis(file ?? undefined, options, parserFactory);
+  const [revision, setRevision] = useState(0);
+  const [liveInfo, setLiveInfo] = useState<string | null>(null);
+
+  // Live mode: poll the log for size/mtime changes and re-parse in place.
+  // Polling beats fs.watch here — reliable across WSL/Windows mounts, and
+  // parsing a full log costs milliseconds.
+  useEffect(() => {
+    if (!watch || !file) return;
+    let lastSize = -1;
+    let lastMtimeMs = -1;
+    const check = () => {
+      try {
+        const stats = fs.statSync(file);
+        if (lastSize === -1) {
+          lastSize = stats.size;
+          lastMtimeMs = stats.mtimeMs;
+          return;
+        }
+        if (stats.size !== lastSize || stats.mtimeMs !== lastMtimeMs) {
+          lastSize = stats.size;
+          lastMtimeMs = stats.mtimeMs;
+          setLiveInfo(`updated ${new Date().toTimeString().slice(0, 8)}`);
+          setRevision((r) => r + 1);
+        }
+      } catch {
+        // the file may vanish mid-ride — keep polling
+      }
+    };
+    const timer = setInterval(check, watchIntervalMs);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [watch, file]);
+
+  const analysis = useLogAnalysis(
+    file ?? undefined,
+    options,
+    parserFactory,
+    revision,
+  );
   // Live terminal size — subscribe to the real stdout's resize events so
   // the layout follows window resizes immediately.
   const [liveSize, setLiveSize] = useState(() => ({
@@ -676,6 +722,8 @@ export function DashboardApp({
             {file} · {metadata?.logTime ?? ''}
           </Text>
         )}
+        {watch && <Text color="green"> ● live</Text>}
+        {watch && liveInfo && <Text dimColor> · {liveInfo}</Text>}
       </Text>
       {navStrip}
 

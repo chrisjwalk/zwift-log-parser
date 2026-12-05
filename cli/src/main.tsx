@@ -59,6 +59,7 @@ const main = async (): Promise<void> => {
       '--static',
       'render the TUI once and exit (non-interactive, for scripts and CI)',
     )
+    .option('--watch', 'live mode — re-parse the log as Zwift writes to it')
     .showHelpAfterError(true)
     .configureOutput({
       outputError: (str, write) => {
@@ -75,6 +76,7 @@ const main = async (): Promise<void> => {
     json: boolean;
     report?: string | boolean;
     static: boolean;
+    watch: boolean;
   }>();
   const tuiOptions = {
     fps: options.fps,
@@ -95,6 +97,19 @@ const main = async (): Promise<void> => {
     stdoutIsTTY: Boolean(process.stdout.isTTY),
     staticFlag: options.static,
   });
+
+  if (options.watch && mode !== 'interactive') {
+    console.error(
+      chalk.red.bold('✗ Error: ') +
+        chalk.red('--watch needs the interactive dashboard.'),
+    );
+    console.error(
+      chalk.yellow(
+        '\n💡 Tip: run zwift-log-parser <logfile> --watch in a terminal.\n',
+      ),
+    );
+    process.exit(1);
+  }
 
   // Only the interactive dashboard can open without a log file — it has a
   // built-in picker. Every other mode needs an explicit path.
@@ -231,6 +246,7 @@ const main = async (): Promise<void> => {
   const instance = render(
     React.createElement(DashboardApp, {
       logfile: logfile ?? null,
+      watch: options.watch,
       options: tuiOptions,
       version: appVersion,
       onExit: () => {

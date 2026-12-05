@@ -239,6 +239,29 @@ describe('DashboardApp', () => {
     expect(frame).not.toContain('┤');
   });
 
+  it('watches the log and re-parses when it changes', async () => {
+    const logPath = join(pickDir, 'Live.txt');
+    writeFileSync(logPath, 'content');
+    const { lastFrame } = renderApp({
+      logfile: logPath,
+      watch: true,
+      watchIntervalMs: 20,
+    });
+    expect(lastFrame()).toContain('● live');
+    expect(mockMethods.parseFile).toHaveBeenCalledTimes(1);
+
+    // let the first poll capture the baseline, then append
+    await tick();
+    await tick();
+    writeFileSync(logPath, 'content with more data');
+    for (let i = 0; i < 5; i++) {
+      await tick();
+    }
+
+    expect(mockMethods.parseFile).toHaveBeenCalledTimes(2);
+    expect(lastFrame()).toContain('updated');
+  });
+
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
