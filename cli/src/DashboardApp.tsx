@@ -14,7 +14,11 @@ import {
   TIP_COLORS,
 } from './components/DiagnosticsPanel.js';
 import { LogPicker } from './components/LogPicker.js';
-import { dashboardLayout, type TerminalSize } from './dashboard-layout.js';
+import {
+  MIN_CHART_HEIGHT,
+  dashboardLayout,
+  type TerminalSize,
+} from './dashboard-layout.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
@@ -70,7 +74,6 @@ function HeroTile({ value, label, color }: HeroTileProps) {
       borderColor={color}
       paddingX={2}
       marginRight={1}
-      marginBottom={1}
     >
       <Text bold color={color}>
         {value}
@@ -107,7 +110,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   return (
     <Text>
       {'  '}
-      {label.padEnd(16)}
+      {label.padEnd(17)}
       <Text color="cyan">{value}</Text>
     </Text>
   );
@@ -231,7 +234,7 @@ export function DashboardApp({
 
   // Placeholder mode never asks the parser for stats — no log, no chart.
   const sessionFps = analysis.content
-    ? analysis.parser.calculateFpsStats(entries.map((entry) => entry.fps))
+    ? analysis.performanceFps
     : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
   const hasFps = options.fps && sessionFps.count > 0;
 
@@ -240,9 +243,13 @@ export function DashboardApp({
   const chartStats = activeWorld
     ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
     : sessionFps;
+  // The overall chart draws the same video-filtered samples the tiles and
+  // score use — a world's own chart (b/c keys) still shows everything.
   const chartData = activeWorld
     ? activeWorld[1].fps
-    : entries.map((e) => e.fps);
+    : (analysis.content ? analysis.performanceEntries : []).map(
+        (entry) => entry.fps,
+      );
   const tileStats = activeWorld ? chartStats : sessionFps;
   const tileLabel = (label: string): string =>
     activeWorld ? `${activeWorld[0]} ${label}` : label;
@@ -257,10 +264,56 @@ export function DashboardApp({
         })
       : undefined;
   const activeDiagnosis = worldDiagnosis ?? analysis.diagnosis;
+  // Cap the tip list so the footer always fits — the rest collapse into
+  // one "+N more" line.
+  const MAX_TIPS = 3;
+  const allTips = activeDiagnosis?.tips ?? [];
+  const visibleTips = allTips.slice(0, MAX_TIPS);
+  const hiddenTipCount = allTips.length - visibleTips.length;
+  const tipRows = visibleTips.length + (hiddenTipCount > 0 ? 1 : 0);
+
+  // The info column gets its own height budget so the dashboard never
+  // scrolls: cards render top-down by priority and the rest are omitted
+  // when the terminal runs out of room.
+  const fixedChromeRows = 8; // header + nav + tiles + footer
+  const infoBudget = Math.max(0, termHeight - fixedChromeRows);
+  // Each card's true height: title + content rows + top/bottom borders (3).
+  const infoCards = [
+    {
+      id: 'diagnostics',
+      rows: activeDiagnosis
+        ? 3 + tipRows + (analysis.videoExcludedSamples > 0 ? 1 : 0)
+        : 0,
+    },
+    { id: 'session', rows: 9 },
+    { id: 'network', rows: analysis.networkStats ? 5 : 0 },
+    {
+      id: 'devices',
+      rows: analysis.devices.length > 0 ? analysis.devices.length + 3 : 0,
+    },
+    {
+      id: 'worlds',
+      rows:
+        worlds.length === 0 && options.routes && analysis.worlds.length > 0
+          ? analysis.worlds.length + 3
+          : 0,
+    },
+  ];
+  const shownInfoCards = new Set<string>();
+  let usedInfoRows = 0;
+  for (const card of infoCards) {
+    if (usedInfoRows + card.rows <= infoBudget) {
+      usedInfoRows += card.rows;
+      shownInfoCards.add(card.id);
+    } else {
+      break;
+    }
+  }
 
   const layout = dashboardLayout(
     terminalSize ?? { width: termWidth, height: termHeight },
-    activeDiagnosis?.tips.length ?? 0,
+    tipRows,
+    Math.max(0, usedInfoRows - 4),
   );
 
   // The picker is a modal — nothing else renders while it is open
@@ -293,7 +346,7 @@ export function DashboardApp({
   }
 
   const navStrip = (
-    <Box marginTop={1} marginBottom={1}>
+    <Box>
       {TABS.map((entry, i) => (
         <Text key={entry.id}>
           {i > 0 && '  '}
@@ -305,6 +358,28 @@ export function DashboardApp({
           </Text>
         </Text>
       ))}
+      {worlds.length > 1 && (
+        <Text>
+          {'   Worlds  '}
+          <Text
+            color={worldIndex === -1 ? 'magenta' : undefined}
+            bold={worldIndex === -1}
+          >
+            a All
+          </Text>
+          {worlds.map(([worldName], i) => (
+            <Text key={worldName}>
+              {'  '}
+              <Text
+                color={i === worldIndex ? 'magenta' : undefined}
+                bold={i === worldIndex}
+              >
+                {String.fromCharCode(97 + i + 1)} {worldName}
+              </Text>
+            </Text>
+          ))}
+        </Text>
+      )}
     </Box>
   );
 
@@ -316,28 +391,33 @@ export function DashboardApp({
       paddingX={1}
       flexGrow={1}
       marginRight={layout.twoColumns && !activeWorld ? 1 : 0}
-      marginBottom={1}
     >
       <Text bold color={activeWorld ? 'magenta' : 'blue'}>
         {activeWorld ? `📍 ${activeWorld[0]}` : 'FPS — whole session'}
       </Text>
       {hasFps ? (
         <>
-          <Text color={activeWorld ? 'magenta' : 'cyan'}>
-            {asciichart.plot(
-              [
-                analysis.parser.downsampleData(
-                  chartData,
-                  activeWorld ? layout.fullChartWidth : layout.chartWidth,
-                ),
-              ],
-              {
-                height: chartHeight,
-                min: Math.floor(chartStats.min) - 5,
-                max: Math.ceil(chartStats.max) + 5,
-              },
-            )}
-          </Text>
+          {chartHeight < MIN_CHART_HEIGHT ? (
+            <Text color="yellow">
+              Not enough room for the chart — make the terminal taller.
+            </Text>
+          ) : (
+            <Text color={activeWorld ? 'magenta' : 'cyan'}>
+              {asciichart.plot(
+                [
+                  analysis.parser.downsampleData(
+                    chartData,
+                    activeWorld ? layout.fullChartWidth : layout.chartWidth,
+                  ),
+                ],
+                {
+                  height: chartHeight,
+                  min: Math.floor(chartStats.min) - 5,
+                  max: Math.ceil(chartStats.max) + 5,
+                },
+              )}
+            </Text>
+          )}
           {activeWorld ? (
             <Text dimColor>
               {analysis.parser.calculateDuration(
@@ -347,8 +427,10 @@ export function DashboardApp({
               · Min {Math.round(chartStats.min)} · P1{' '}
               {Math.round(chartStats.p1)} · Avg {chartStats.avg.toFixed(1)} ·
               P95 {Math.round(chartStats.p95)} · Max{' '}
-              {Math.round(chartStats.max)} · {chartStats.count} samples · esc
-              back
+              {Math.round(chartStats.max)} · {chartStats.count} samples
+              {activeDiagnosis &&
+                ` · score ${activeDiagnosis.score} ${activeDiagnosis.grade}`}{' '}
+              · esc back
             </Text>
           ) : (
             <Text dimColor>
@@ -372,60 +454,81 @@ export function DashboardApp({
   const infoSection = (
     <Box
       flexDirection="column"
-      marginBottom={1}
       width={layout.twoColumns ? layout.infoColumnWidth : undefined}
     >
-      <SectionCard title="Session">
-        <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
-        <FieldRow label="Duration:" value={analysis.sessionDuration} />
-        <FieldRow label="GPU:" value={metadata?.gpu} />
-        <FieldRow label="Resolution:" value={metadata?.resolution} />
-        <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
-        <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
-      </SectionCard>
-      <SectionCard title="Network">
-        {analysis.networkStats && (
-          <>
-            <FieldRow
-              label="TCP Disconnects:"
-              value={String(analysis.networkStats.tcpDisconnects)}
-            />
-            <FieldRow
-              label="UDP Timeouts:"
-              value={String(analysis.networkStats.udpTimeouts)}
-            />
-          </>
-        )}
-      </SectionCard>
-      <SectionCard title="Devices">
-        {analysis.devices.map((device) => {
-          const flaky = analysis.deviceStats.some(
-            (entry) => entry.name === device.name && entry.disconnects > 0,
-          );
-          return (
-            <Text key={device.name}>
-              {'  '}
-              {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
-              {flaky && <Text color={TIP_COLORS.warning}> ⚠</Text>}
-            </Text>
-          );
-        })}
-      </SectionCard>
-      {worlds.length === 0 && options.routes && analysis.worlds.length > 0 && (
-        <SectionCard title="Worlds">
-          {analysis.worlds.map((world) => (
-            <Text key={world.name}>
-              {'  '}
-              {world.name} — {world.activities.map((a) => a.name).join(' · ')}
+      {shownInfoCards.has('diagnostics') && activeDiagnosis && (
+        <SectionCard title="Tips">
+          {visibleTips.map((tip) => (
+            <Text key={tip.text}>
+              {tip.icon}{' '}
+              <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
             </Text>
           ))}
+          {hiddenTipCount > 0 && (
+            <Text dimColor>+{hiddenTipCount} more tips in the full report</Text>
+          )}
+          {analysis.videoExcludedSamples > 0 && (
+            <Text dimColor>
+              {analysis.videoExcludedSamples} video cooldown samples excluded
+              from the score
+            </Text>
+          )}
         </SectionCard>
       )}
+      {shownInfoCards.has('session') && (
+        <SectionCard title="Session">
+          <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
+          <FieldRow label="Duration:" value={analysis.sessionDuration} />
+          <FieldRow label="GPU:" value={metadata?.gpu} />
+          <FieldRow label="Resolution:" value={metadata?.resolution} />
+          <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
+          <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
+        </SectionCard>
+      )}
+      {shownInfoCards.has('network') && analysis.networkStats && (
+        <SectionCard title="Network">
+          <FieldRow
+            label="TCP Disconnects:"
+            value={String(analysis.networkStats.tcpDisconnects)}
+          />
+          <FieldRow
+            label="UDP Timeouts:"
+            value={String(analysis.networkStats.udpTimeouts)}
+          />
+        </SectionCard>
+      )}
+      {shownInfoCards.has('devices') && (
+        <SectionCard title="Devices">
+          {analysis.devices.map((device) => {
+            const flaky = analysis.deviceStats.some(
+              (entry) => entry.name === device.name && entry.disconnects > 0,
+            );
+            return (
+              <Text key={device.name}>
+                {'  '}
+                {device.name} <Text dimColor>{device.roles.join(', ')}</Text>
+                {flaky && <Text color={TIP_COLORS.warning}> ⚠</Text>}
+              </Text>
+            );
+          })}
+        </SectionCard>
+      )}
+      {shownInfoCards.has('worlds') &&
+        worlds.length === 0 &&
+        options.routes &&
+        analysis.worlds.length > 0 && (
+          <SectionCard title="Worlds">
+            {analysis.worlds.map((world) => (
+              <Text key={world.name}>
+                {'  '}
+                {world.name} — {world.activities.map((a) => a.name).join(' · ')}
+              </Text>
+            ))}
+          </SectionCard>
+        )}
       {!loaded && <Text dimColor>Open a log file to see its details.</Text>}
     </Box>
   );
-
-  // --- Section tabs: one report-style card per section, full width ---
 
   const sessionCard = (
     <SectionCard title="Session">
@@ -511,12 +614,17 @@ export function DashboardApp({
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>
-      <Banner version={version} />
-      {file && (
-        <Text dimColor>
-          {file} · {metadata?.logTime ?? ''}
+      <Text>
+        <Text color="cyan" bold>
+          🚴 Zwift Log Parser v{version}
         </Text>
-      )}
+        {file && (
+          <Text dimColor>
+            {' · '}
+            {file} · {metadata?.logTime ?? ''}
+          </Text>
+        )}
+      </Text>
       {navStrip}
 
       {!loaded ? (
@@ -534,7 +642,7 @@ export function DashboardApp({
         sectionView
       ) : (
         <>
-          <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
+          <Box flexDirection="row" flexWrap="wrap">
             <HeroTile
               value={activeDiagnosis ? String(activeDiagnosis.score) : '—'}
               label={
@@ -565,34 +673,6 @@ export function DashboardApp({
             />
           </Box>
 
-          {worlds.length > 1 && (
-            <Box marginBottom={1}>
-              <Text bold dimColor>
-                Worlds
-              </Text>
-              <Text key="all">
-                {'  '}
-                <Text
-                  color={worldIndex === -1 ? 'magenta' : undefined}
-                  bold={worldIndex === -1}
-                >
-                  a All
-                </Text>
-              </Text>
-              {worlds.map(([worldName], i) => (
-                <Text key={worldName}>
-                  {'  '}
-                  <Text
-                    color={i === worldIndex ? 'magenta' : undefined}
-                    bold={i === worldIndex}
-                  >
-                    {String.fromCharCode(97 + i + 1)} {worldName}
-                  </Text>
-                </Text>
-              ))}
-            </Box>
-          )}
-
           {activeWorld ? (
             renderChartSection(layout.chartHeight)
           ) : layout.twoColumns ? (
@@ -607,21 +687,24 @@ export function DashboardApp({
             </>
           )}
 
-          {activeDiagnosis &&
-            activeDiagnosis.tips.map((tip) => (
+          {activeWorld &&
+            visibleTips.map((tip) => (
               <Text key={tip.text}>
                 {tip.icon}{' '}
                 <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
               </Text>
             ))}
+          {activeWorld && hiddenTipCount > 0 && (
+            <Text dimColor>+{hiddenTipCount} more tips in the full report</Text>
+          )}
         </>
       )}
 
-      <Box marginTop={1}>
+      <Box>
         <Text dimColor>{HELP_LINE}</Text>
       </Box>
       {status && (
-        <Box marginTop={1}>
+        <Box>
           <Text color="green">✓ {status}</Text>
         </Box>
       )}
