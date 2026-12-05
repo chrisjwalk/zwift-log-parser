@@ -91,7 +91,16 @@ describe('resolveActivitiesDir', () => {
     expect(resolveActivitiesDir(undefined, configured)).toBe(configured);
   });
 
-  it('derives the activities dir from a logs dir under AppData/Local/Zwift', () => {
+  it('derives the sibling Activities dir next to the logs', () => {
+    const root = join(base, 'User', 'AppData', 'Local', 'Zwift');
+    const logs = join(root, 'logs');
+    const acts = join(root, 'Activities');
+    mkdirSync(logs, { recursive: true });
+    mkdirSync(acts, { recursive: true });
+    expect(resolveActivitiesDir(logs)).toBe(acts);
+  });
+
+  it('falls back to the Documents derivation for older installs', () => {
     const logs = join(base, 'User', 'AppData', 'Local', 'Zwift', 'logs');
     const acts = join(base, 'User', 'Documents', 'Zwift', 'Activities');
     mkdirSync(logs, { recursive: true });

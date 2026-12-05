@@ -19,6 +19,11 @@ export function resolveActivitiesDir(
 ): string | null {
   if (configDir && existsSync(configDir)) return configDir;
   if (logsDir) {
+    // Zwift puts Activities next to logs: <root>/logs and <root>/Activities
+    const sibling = join(logsDir, '..', 'Activities');
+    if (existsSync(sibling)) return sibling;
+    // older installs kept activities under Documents while logs stayed in
+    // AppData — derive across the profile
     const derived = logsDir.replace(
       /AppData\/Local\/Zwift\/?.*$/,
       'Documents/Zwift/Activities',
