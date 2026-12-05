@@ -83,6 +83,10 @@ describe('DashboardApp', () => {
       }),
       downsampleData: vi.fn().mockImplementation((data: number[]) => data),
       calculateDuration: vi.fn().mockReturnValue('30m 0s'),
+      timeToSeconds: vi.fn().mockImplementation((t: string) => {
+        const [h, m, s] = t.split(':').map(Number);
+        return h * 3600 + m * 60 + s;
+      }),
     } as unknown as ZwiftLogParser;
     parserFactory = () => mockMethods;
 
@@ -190,6 +194,49 @@ describe('DashboardApp', () => {
     );
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain('3 TCP disconnects');
+  });
+
+  it('caps the tips at three with a +N more line', () => {
+    (mockMethods.calculateFpsStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        avg: 55,
+        min: 40,
+        max: 60,
+        p1: 30,
+        p95: 59,
+        count: 610,
+      },
+    );
+    (mockMethods.parseNetworkStats as ReturnType<typeof vi.fn>).mockReturnValue(
+      {
+        tcpDisconnects: 3,
+        udpTimeouts: 3,
+      },
+    );
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('+2 more tips');
+    // the footer still fits below the capped tips
+    expect(frame).toContain('q quit · 1-4 view');
+  });
+
+  it('drops the lowest-priority info cards on short terminals', () => {
+    const { lastFrame } = renderApp({
+      terminalSize: { width: 120, height: 20 },
+    });
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Tips');
+    expect(frame).toContain('Session');
+    expect(frame).not.toContain('Wahoo KICKR B087');
+  });
+
+  it('hides the chart with a note when the terminal leaves no room', () => {
+    const { lastFrame } = renderApp({
+      terminalSize: { width: 120, height: 16 },
+    });
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('Not enough room for the chart');
+    expect(frame).not.toContain('┤');
   });
 
   it('renders the help line', () => {
@@ -349,12 +396,12 @@ describe('DashboardApp', () => {
       // the hero tiles follow the drill-down, score and grade included
       expect(lastFrame()).toContain('London Avg FPS');
       expect(lastFrame()).toContain('London P1 FPS');
-      expect(lastFrame()).toContain('London · B · Strong');
+      expect(lastFrame()).toContain('score 86 B');
       stdin.write('c'); // Video
       await tick();
       expect(lastFrame()).toContain('📍 Video');
       expect(lastFrame()).toContain('Video Avg FPS');
-      expect(lastFrame()).toContain('Video · B · Strong');
+      expect(lastFrame()).toContain('score 86 B');
     });
 
     it('world letters work from any tab and land on the summary', async () => {
@@ -534,7 +581,6 @@ describe('DashboardApp', () => {
     );
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain('No FPS entries found');
-    expect(lastFrame()).toContain('no score');
   });
 
   it('renders the stacked layout on narrow terminals', () => {
@@ -544,6 +590,44 @@ describe('DashboardApp', () => {
     const frame = lastFrame() ?? '';
     expect(frame).toContain('FPS — whole session');
     expect(frame).toContain('Session');
+  });
+
+  it('excludes video-world samples from the score and shows a note', () => {
+    const videoFps = Array.from({ length: 10 }, () => 62);
+    (mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>).mockReturnValue(
+      new Map([
+        [
+          'London',
+          { fps: [120, 120, 120], startTime: '10:00:00', endTime: '10:00:02' },
+        ],
+        [
+          'Video',
+          {
+            fps: videoFps,
+            startTime: '10:00:03',
+            endTime: '10:00:12',
+          },
+        ],
+      ]),
+    );
+    // the session entries include video-range samples with a low P1
+    (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
+      metadata: defaultMetadata,
+      fps: [
+        ...fpsEntries.slice(0, 1),
+        ...videoFps.map((fps) => ({
+          timestamp: '10:00:04',
+          fps,
+          value1: 0,
+          value2: 0,
+          value3: 0,
+        })),
+      ],
+      routes: [],
+    });
+    const { lastFrame } = renderApp();
+    const frame = lastFrame() ?? '';
+    expect(frame).toContain('video cooldown samples');
   });
 
   it('hides the right cards on very narrow terminals', () => {

@@ -36,6 +36,11 @@ export type LogAnalysis =
       content: ParseResult;
       sessionDuration?: string;
       diagnosis?: Diagnosis;
+      /** Samples dropped from scoring because they fall in frame-capped
+       *  video worlds. */
+      videoExcludedSamples: number;
+      performanceFps: ReturnType<ZwiftLogParser['calculateFpsStats']>;
+      performanceEntries: ReturnType<ZwiftLogParser['parseFPSLines']>;
     })
   | (LogAnalysisBase & {
       error: string;
@@ -55,6 +60,11 @@ export type LoadedOrErrorAnalysis =
       content: ParseResult;
       sessionDuration?: string;
       diagnosis?: Diagnosis;
+      /** Samples dropped from scoring because they fall in frame-capped
+       *  video worlds. */
+      videoExcludedSamples: number;
+      performanceFps: ReturnType<ZwiftLogParser['calculateFpsStats']>;
+      performanceEntries: ReturnType<ZwiftLogParser['parseFPSLines']>;
     })
   | (LogAnalysisBase & {
       error: string;
@@ -115,10 +125,33 @@ export function useLogAnalysis(
               entries[entries.length - 1].timestamp,
             )
           : undefined;
+
+      // Video worlds are Zwift's frame-capped cooldown segments (~62 fps on
+      // purpose) — their samples would poison the overall score and stutter
+      // warnings, so performance stats exclude them.
+      const videoWorlds = [...worldFpsMap.entries()]
+        .filter(([worldName]) => worldName.toLowerCase().includes('video'))
+        .map(([worldName, data]) => ({ worldName, ...data }));
+      const inVideoRange = (timestamp: string): boolean =>
+        videoWorlds.some((world) => {
+          const t = parser.timeToSeconds(timestamp);
+          return (
+            t >= parser.timeToSeconds(world.startTime ?? timestamp) &&
+            t <= parser.timeToSeconds(world.endTime ?? timestamp)
+          );
+        });
+      const performanceEntries =
+        videoWorlds.length > 0
+          ? entries.filter((entry) => !inVideoRange(entry.timestamp))
+          : entries;
+      const videoExcludedSamples = entries.length - performanceEntries.length;
+
       const diagnosis =
-        entries.length > 0
+        performanceEntries.length > 0
           ? diagnoseSession({
-              fps: parser.calculateFpsStats(entries.map((entry) => entry.fps)),
+              fps: parser.calculateFpsStats(
+                performanceEntries.map((entry) => entry.fps),
+              ),
               metadata: content.metadata,
               networkStats,
             })
@@ -137,6 +170,11 @@ export function useLogAnalysis(
         networkStats,
         sessionDuration,
         diagnosis,
+        videoExcludedSamples,
+        performanceFps: parser.calculateFpsStats(
+          performanceEntries.map((entry) => entry.fps),
+        ),
+        performanceEntries,
       };
     } catch (error) {
       return {

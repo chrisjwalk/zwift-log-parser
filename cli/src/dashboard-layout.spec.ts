@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_CHART_HEIGHT,
-  MIN_CHART_HEIGHT,
   MIN_TWO_COLUMN_WIDTH,
   dashboardLayout,
 } from './dashboard-layout';
@@ -12,7 +11,7 @@ describe('dashboardLayout', () => {
     expect(layout.twoColumns).toBe(true);
     expect(layout.chartWidth).toBe(40); // floor(120/2) - 20
     expect(layout.infoColumnWidth).toBe(58); // 120 - 60 - 2
-    expect(layout.chartHeight).toBe(21); // 40 - 15 - 4
+    expect(layout.chartHeight).toBe(27); // 40 - 9 - 4
     expect(layout.fullChartWidth).toBe(100); // 120 - 20
   });
 
@@ -22,7 +21,7 @@ describe('dashboardLayout', () => {
     expect(layout.hideInfo).toBe(false);
     expect(layout.chartWidth).toBe(60); // 80 - 20
     expect(layout.infoColumnWidth).toBe(80);
-    expect(layout.chartHeight).toBe(9); // 40 - 27 - 4
+    expect(layout.chartHeight).toBe(13); // 40 - 23 - 4
   });
 
   it('hides the info cards below the minimum width', () => {
@@ -30,7 +29,7 @@ describe('dashboardLayout', () => {
     expect(hidden.hideInfo).toBe(true);
     expect(hidden.twoColumns).toBe(false);
     expect(hidden.chartWidth).toBe(39); // 59 - 20
-    expect(hidden.chartHeight).toBe(21); // 40 - 15 - 4 — full budget, no stacked info
+    expect(hidden.chartHeight).toBe(27); // 40 - 9 - 4
     expect(dashboardLayout({ width: 60, height: 40 }).hideInfo).toBe(false);
   });
 
@@ -45,20 +44,29 @@ describe('dashboardLayout', () => {
   });
 
   it('shrinks the chart to make room for diagnostic tips', () => {
-    expect(dashboardLayout({ width: 120, height: 30 }, 0).chartHeight).toBe(11);
-    expect(dashboardLayout({ width: 120, height: 30 }, 3).chartHeight).toBe(8);
-    expect(dashboardLayout({ width: 120, height: 30 }, 6).chartHeight).toBe(5);
+    expect(dashboardLayout({ width: 120, height: 30 }, 0).chartHeight).toBe(17);
+    expect(dashboardLayout({ width: 120, height: 30 }, 3).chartHeight).toBe(14);
+    expect(dashboardLayout({ width: 120, height: 30 }, 6).chartHeight).toBe(11);
   });
 
-  it(`never goes below ${MIN_CHART_HEIGHT} rows on tiny terminals`, () => {
+  it('collapses the chart to zero on tiny terminals instead of forcing a minimum', () => {
     const layout = dashboardLayout({ width: 40, height: 10 });
-    expect(layout.chartHeight).toBe(MIN_CHART_HEIGHT);
+    expect(layout.chartHeight).toBe(0);
     expect(layout.chartWidth).toBeGreaterThanOrEqual(20);
     expect(layout.fullChartWidth).toBeGreaterThanOrEqual(20);
   });
 
+  it('grows the chart to match a taller info column', () => {
+    const layout = dashboardLayout({ width: 120, height: 24 }, 3, 23);
+    expect(layout.chartHeight).toBe(23);
+  });
+
+  it('keeps a usable chart on short terminals once the chrome is tight', () => {
+    expect(dashboardLayout({ width: 120, height: 24 }, 3).chartHeight).toBe(8);
+  });
+
   it(`never exceeds ${MAX_CHART_HEIGHT} rows on huge terminals`, () => {
     const layout = dashboardLayout({ width: 200, height: 100 });
-    expect(layout.chartHeight).toBe(MAX_CHART_HEIGHT);
+    expect(layout.chartHeight).toBe(60);
   });
 });

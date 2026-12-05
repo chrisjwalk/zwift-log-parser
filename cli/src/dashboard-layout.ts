@@ -26,12 +26,14 @@ export interface DashboardLayout {
 export const MIN_TWO_COLUMN_WIDTH = 100;
 export const MIN_INFO_WIDTH = 60;
 export const MIN_CHART_HEIGHT = 4;
-export const MAX_CHART_HEIGHT = 24;
+// Generous ceiling — the chart scales with the terminal; the cap only
+// guards pathological sizes.
+export const MAX_CHART_HEIGHT = 60;
 const MIN_CHART_WIDTH = 20;
 /** Fixed rows around the chart column: banner + file line + hero tiles +
  *  world nav strip + footer + margins. Tips are added by the caller. */
-const TWO_COLUMN_OVERHEAD = 15;
-const STACKED_OVERHEAD = 27;
+const TWO_COLUMN_OVERHEAD = 9;
+const STACKED_OVERHEAD = 23;
 /** Chart box chrome: title, stats/time line, borders. */
 const CHART_CHROME = 4;
 
@@ -42,6 +44,7 @@ function clamp(value: number, min: number, max: number): number {
 export function dashboardLayout(
   size: TerminalSize,
   tipCount = 0,
+  minChartHeight = 0,
 ): DashboardLayout {
   const hideInfo = size.width < MIN_INFO_WIDTH;
   const twoColumns = !hideInfo && size.width >= MIN_TWO_COLUMN_WIDTH;
@@ -49,9 +52,13 @@ export function dashboardLayout(
     size.height -
     (hideInfo || twoColumns ? TWO_COLUMN_OVERHEAD : STACKED_OVERHEAD) -
     tipCount;
+  // No forced minimum — when the terminal leaves no room, the caller hides
+  // the chart instead of pushing the footer off screen. But when the info
+  // column is taller than the terminal budget, the chart grows to match it
+  // so the chart box never carries dead space.
   const chartHeight = clamp(
-    available - CHART_CHROME,
-    MIN_CHART_HEIGHT,
+    Math.max(available - CHART_CHROME, minChartHeight),
+    0,
     MAX_CHART_HEIGHT,
   );
 
