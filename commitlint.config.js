@@ -7,7 +7,13 @@ export default {
         // Every commit must reference a GitHub issue (or PR) — matches this
         // repo's "closes #NN" convention. "closes #42" parses as a footer
         // (Token #value), so check body and footer both.
-        'issue-reference': ({ body, footer }) => {
+        // release-please's auto-generated release commits ("chore(main):
+        // release zwift-log-parser x.y.z") reference no issue — exempt them
+        // so release PRs can merge.
+        'issue-reference': ({ body, footer, header }) => {
+          if (header?.startsWith('chore(main): release ')) {
+            return [true];
+          }
           const present = /#\d+/.test(`${body ?? ''}\n${footer ?? ''}`);
           return [
             present,
