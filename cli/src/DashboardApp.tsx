@@ -984,8 +984,6 @@ export function DashboardApp({
     </SectionCard>
   ) : null;
 
-  const fitSession = fitData?.sessions[0];
-
   const renderFitChart = (label: string, values: number[], color: string) => (
     <Box flexDirection="column">
       <Text color={color} bold>
