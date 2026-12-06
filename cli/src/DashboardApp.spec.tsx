@@ -597,6 +597,7 @@ describe('DashboardApp', () => {
       }
       expect(frame).toContain('This ride — merged');
       expect(frame).toContain('2 samples from 2 files');
+      expect(frame).toContain('FPS — from the log');
     });
 
     it('omits the card without a matching activity', async () => {

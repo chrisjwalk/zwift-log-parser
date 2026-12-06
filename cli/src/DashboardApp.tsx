@@ -545,6 +545,44 @@ export function DashboardApp({
   const hasCadenceData = cadenceSeries.some((value) => value > 0);
   const hasSpeedData = speedSeries.some((value) => value > 0);
 
+  // The selected activity's FPS from the log: entries whose timestamps fall
+  // inside the activity's time range (the merged view uses the whole session).
+  const activityFpsWindow =
+    selectedFit && selectedSession?.startTime
+      ? (() => {
+          const start = new Date(selectedSession.startTime);
+          const elapsedMs = (selectedSession.totalElapsedTime ?? 0) * 1000;
+          return { start, end: new Date(start.getTime() + elapsedMs) };
+        })()
+      : null;
+  const activityFpsEntries =
+    activityFpsWindow && analysis.content?.metadata?.logTime
+      ? (() => {
+          const logDate = parseLogTimeToDate(
+            analysis.content?.metadata?.logTime,
+          );
+          if (!logDate) return [];
+          const [y, mo, d] = [
+            logDate.getFullYear(),
+            logDate.getMonth(),
+            logDate.getDate(),
+          ];
+          return (analysis.content?.fps ?? []).filter((entry) => {
+            const [h, m, s] = entry.timestamp.split(':').map(Number);
+            const at = new Date(y, mo, d, h, m, s).getTime();
+            return (
+              at >= activityFpsWindow.start.getTime() &&
+              at <= activityFpsWindow.end.getTime()
+            );
+          });
+        })()
+      : selectedIsMerged
+        ? (analysis.content?.fps ?? [])
+        : [];
+  const activityFpsStats = analysis.parser.calculateFpsStats(
+    activityFpsEntries.map((entry) => entry.fps),
+  );
+
   const performanceSummaryCard = summaryStats ? (
     <SectionCard title="Performance">
       <FieldRow
@@ -1473,6 +1511,35 @@ export function DashboardApp({
           label="Calories:"
           value={String(selectedSession.totalCalories)}
         />
+      )}
+      {activityFpsEntries.length > 0 && (
+        <Box flexDirection="column">
+          <Text color="cyan" bold>
+            FPS — from the log
+          </Text>
+          <Text color="cyan">
+            {asciichart.plot(
+              [
+                analysis.parser.downsampleData(
+                  activityFpsEntries.map((entry) => entry.fps),
+                  layout.fullChartWidth,
+                ),
+              ],
+              {
+                height: 8,
+                min: Math.floor(activityFpsStats.min) - 5,
+                max: Math.ceil(activityFpsStats.max) + 5,
+              },
+            )}
+          </Text>
+          <Text dimColor>
+            Avg {activityFpsStats.avg.toFixed(1)} · P1{' '}
+            {Math.round(activityFpsStats.p1)} · P95{' '}
+            {Math.round(activityFpsStats.p95)} · Max{' '}
+            {Math.round(activityFpsStats.max)} · {activityFpsStats.count}{' '}
+            samples
+          </Text>
+        </Box>
       )}
       {hasPowerData && renderFitChart('Power (W)', powerSeries, 'yellow')}
       {hasHeartRateData &&
