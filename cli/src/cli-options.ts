@@ -29,7 +29,11 @@ export function createProgram(version: string): Command {
       'render the TUI once and exit (non-interactive, for scripts and CI)',
     )
     .option('--watch', 'live mode — re-parse the log as Zwift writes to it')
-    .option('--logs-dir <path>', 'default directory for the file picker');
+    .option('--logs-dir <path>', 'default directory for the file picker')
+    .option(
+      '--activities-dir <path>',
+      'directory holding .fit activity files for performance data',
+    );
 
   return program;
 }
