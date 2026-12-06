@@ -171,6 +171,16 @@ describe('parseFit', () => {
     expect(records[1].distance).toBe(1304);
   });
 
+  it('repairs a zeroed data-size header the way Zwift writes it', async () => {
+    const bytes = fitBytes();
+    bytes[4] = 0;
+    bytes[5] = 0;
+    bytes[6] = 0;
+    bytes[7] = 0;
+    const { records } = await parseFit(bytes.buffer);
+    expect(records).toHaveLength(2);
+  });
+
   it('maps a package-shaped session into the dashboard shape', () => {
     expect(
       mapSession({

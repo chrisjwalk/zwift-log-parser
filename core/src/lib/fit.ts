@@ -93,6 +93,24 @@ export function mapSession(raw: RawSession): FitSession {
 }
 
 export function parseFit(buffer: ArrayBuffer): Promise<FitFile> {
+  // Zwift sometimes writes a .fit whose header data-size field is 0 while
+  // the records are all present (an interrupted finalize). Repair the size
+  // from the actual length before parsing.
+  const source = new Uint8Array(buffer);
+  const view = new DataView(
+    source.buffer,
+    source.byteOffset,
+    source.byteLength,
+  );
+  if (view.getUint32(4, true) === 0 && source.length > 14) {
+    const repaired = Uint8Array.from(source);
+    const trueSize = source.length - 14 - 2; // trailing CRC
+    repaired[4] = trueSize & 0xff;
+    repaired[5] = (trueSize >> 8) & 0xff;
+    repaired[6] = (trueSize >> 16) & 0xff;
+    repaired[7] = (trueSize >> 24) & 0xff;
+    buffer = repaired.buffer;
+  }
   return new Promise((resolve, reject) => {
     const parser = new FitParser({ force: true, mode: 'both' });
     parser.parse(buffer, (error: unknown, data: Record<string, unknown>) => {

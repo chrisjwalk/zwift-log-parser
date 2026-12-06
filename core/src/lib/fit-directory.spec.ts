@@ -4,6 +4,7 @@ import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   fitFileTimestamp,
+  matchFitFiles,
   parseLogTimeToDate,
   matchFitFile,
   resolveActivitiesDir,
@@ -62,6 +63,17 @@ describe('matchFitFile', () => {
     expect(matchFitFile(dir, logTime)).toBe(
       join(dir, '2026-01-20-20-01-00.fit'),
     );
+  });
+
+  it('lists every fit within the window, closest first', () => {
+    writeFileSync(join(dir, '2026-01-20-18-19-16.fit'), 'x');
+    writeFileSync(join(dir, '2026-01-20-20-01-00.fit'), 'x');
+    writeFileSync(join(dir, '2026-01-25-12-00-00.fit'), 'x');
+    const logTime = new Date(2026, 0, 20, 19, 50, 0);
+    expect(matchFitFiles(dir, logTime)).toEqual([
+      join(dir, '2026-01-20-20-01-00.fit'),
+      join(dir, '2026-01-20-18-19-16.fit'),
+    ]);
   });
 
   it('returns null when nothing is within six hours', () => {

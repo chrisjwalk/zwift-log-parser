@@ -104,6 +104,22 @@ export function fitFileTimestamp(name: string): Date | null {
  * within ±6 hours. Returns null when nothing matches — a wrong ride is
  * worse than no ride.
  */
+export function matchFitFiles(activitiesDir: string, logTime: Date): string[] {
+  if (!existsSync(activitiesDir)) return [];
+  const windowMs = 6 * 60 * 60 * 1000;
+  const within: Array<{ path: string; delta: number }> = [];
+  for (const name of readdirSync(activitiesDir)) {
+    if (!name.endsWith('.fit') || name.startsWith('inProgress')) continue;
+    const timestamp = fitFileTimestamp(name);
+    if (!timestamp) continue;
+    const delta = Math.abs(timestamp.getTime() - logTime.getTime());
+    if (delta <= windowMs)
+      within.push({ path: join(activitiesDir, name), delta });
+  }
+  within.sort((a, b) => a.delta - b.delta);
+  return within.map((entry) => entry.path);
+}
+
 export function matchFitFile(
   activitiesDir: string,
   logTime: Date,
