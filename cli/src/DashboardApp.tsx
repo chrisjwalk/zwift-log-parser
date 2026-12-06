@@ -547,8 +547,14 @@ export function DashboardApp({
 
   // The selected activity's FPS from the log: entries whose timestamps fall
   // inside the activity's time range (the merged view uses the whole session).
-  const activityFpsWindow =
-    selectedFit && selectedSession?.startTime
+  const activityFpsWindow = selectedIsMerged
+    ? merged && merged.records.length > 0
+      ? {
+          start: new Date(merged.records[0].time),
+          end: new Date(merged.records[merged.records.length - 1].time),
+        }
+      : null
+    : selectedFit && selectedSession?.startTime
       ? (() => {
           const start = new Date(selectedSession.startTime);
           const elapsedMs = (selectedSession.totalElapsedTime ?? 0) * 1000;
@@ -576,9 +582,7 @@ export function DashboardApp({
             );
           });
         })()
-      : selectedIsMerged
-        ? (analysis.content?.fps ?? [])
-        : [];
+      : [];
   const activityFpsStats = analysis.parser.calculateFpsStats(
     activityFpsEntries.map((entry) => entry.fps),
   );
