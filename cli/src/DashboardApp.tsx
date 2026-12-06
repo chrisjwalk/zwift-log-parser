@@ -549,10 +549,21 @@ export function DashboardApp({
   // inside the activity's time range (the merged view uses the whole session).
   const activityFpsWindow = selectedIsMerged
     ? merged && merged.records.length > 0
-      ? {
-          start: new Date(merged.records[0].time),
-          end: new Date(merged.records[merged.records.length - 1].time),
-        }
+      ? (() => {
+          // the ride's real end is the last record with movement — entries
+          // after it are the game shutting down at 4-9 fps
+          const moving = merged.records.filter(
+            (record) => (record.speed ?? 0) > 0,
+          );
+          const lastMoving =
+            moving.length > 0
+              ? moving[moving.length - 1]
+              : merged.records[merged.records.length - 1];
+          return {
+            start: new Date(merged.records[0].time),
+            end: new Date(lastMoving.time),
+          };
+        })()
       : null
     : selectedFit && selectedSession?.startTime
       ? (() => {
@@ -573,7 +584,13 @@ export function DashboardApp({
             logDate.getMonth(),
             logDate.getDate(),
           ];
-          return (analysis.content?.fps ?? []).filter((entry) => {
+          // the video-filtered series the summary chart uses — video worlds
+          // are frame-capped at ~62 and would read as a false hitch
+          const series =
+            analysis.performanceEntries.length > 0
+              ? analysis.performanceEntries
+              : (analysis.content?.fps ?? []);
+          return series.filter((entry) => {
             const [h, m, s] = entry.timestamp.split(':').map(Number);
             const at = new Date(y, mo, d, h, m, s).getTime();
             return (
