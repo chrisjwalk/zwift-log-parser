@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.6.0...zwift-log-parser-v0.7.0) (2026-12-06)
+
+
+### Features
+
+* game card — equipment, group events, training plans, ride-ons ([#94](https://github.com/chrisjwalk/zwift-log-parser/issues/94)) ([5170979](https://github.com/chrisjwalk/zwift-log-parser/commit/51709795266857d6f3331357e39e6eaf744effb7))
+
 ## [0.6.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.5.0...zwift-log-parser-v0.6.0) (2026-12-05)
 
 
