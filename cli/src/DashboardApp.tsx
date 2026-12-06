@@ -467,7 +467,9 @@ export function DashboardApp({
   const activities = fitState?.activities ?? [];
   const merged = fitState?.merged;
   const showMergedRow = (fitState?.matchedNames.length ?? 0) > 1;
-  const selectionCount = (showMergedRow ? 1 : 0) + activities.length;
+  const MAX_ACTIVITY_ROWS = 10;
+  const visibleActivities = activities.slice(0, MAX_ACTIVITY_ROWS);
+  const selectionCount = (showMergedRow ? 1 : 0) + visibleActivities.length;
   const selectedIndex = Math.min(
     Math.max(0, activityIndex),
     Math.max(0, selectionCount - 1),
@@ -475,7 +477,7 @@ export function DashboardApp({
   const selectedIsMerged = showMergedRow && selectedIndex === 0;
   const selectedFit = selectedIsMerged
     ? null
-    : (activities[selectedIndex - (showMergedRow ? 1 : 0)]?.fit ?? null);
+    : (visibleActivities[selectedIndex - (showMergedRow ? 1 : 0)]?.fit ?? null);
   const selectedSession = selectedFit?.sessions[0];
   const selectedRecords = selectedIsMerged
     ? (merged?.records ?? [])
@@ -795,7 +797,7 @@ export function DashboardApp({
         borderStyle="round"
         borderColor="#30363d"
         paddingX={1}
-        flexGrow={1}
+        flexGrow={layout.twoColumns ? 1 : 0}
         marginRight={layout.twoColumns && !activeWorld ? 1 : 0}
       >
         <Text bold color={activeWorld ? 'magenta' : 'blue'}>
@@ -1179,7 +1181,7 @@ export function DashboardApp({
         selectedIsMerged
           ? 'This ride — merged .fit activities'
           : selectedFit
-            ? `Activity — ${activities[selectedIndex - (showMergedRow ? 1 : 0)]?.name}`
+            ? `Activity — ${visibleActivities[selectedIndex - (showMergedRow ? 1 : 0)]?.name}`
             : 'Activity'
       }
     >
@@ -1250,7 +1252,7 @@ export function DashboardApp({
   );
 
   const activitiesListCard =
-    activities.length > 0 ? (
+    visibleActivities.length > 0 ? (
       <SectionCard title="Activities">
         {showMergedRow && merged !== null && (
           <Text>
@@ -1274,7 +1276,7 @@ export function DashboardApp({
             </Text>
           </Text>
         )}
-        {activities.map((activity, i) => {
+        {visibleActivities.map((activity, i) => {
           const listIndex = (showMergedRow ? 1 : 0) + i;
           const highlighted = listIndex === selectedIndex;
           const session = activity.fit.sessions[0];
@@ -1299,6 +1301,12 @@ export function DashboardApp({
             </Text>
           );
         })}
+        {activities.length > MAX_ACTIVITY_ROWS && (
+          <Text dimColor>
+            +{activities.length - MAX_ACTIVITY_ROWS} older activities — open a
+            file with p to narrow the directory
+          </Text>
+        )}
       </SectionCard>
     ) : null;
 

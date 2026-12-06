@@ -535,6 +535,28 @@ describe('DashboardApp', () => {
       expect(frame).not.toContain('FPS — whole session');
     });
 
+    it('caps the list at ten with a +N more line', async () => {
+      for (let i = 0; i < 12; i++) {
+        copyFileSync(
+          join(__dirname, '__fixtures__', 'synthetic.fit'),
+          join(
+            actsDir,
+            `2026-01-07-20-${String(50 + i).padStart(2, '0')}-00.fit`,
+          ),
+        );
+      }
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('3');
+      let frame = '';
+      for (let i = 0; i < 40 && !frame.includes('+2 older activities'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('+2 older activities');
+      // ten visible rows (the list), each with the synthetic session stats
+      expect(frame.split('avg 120 W').length - 1).toBe(10);
+    });
+
     it('shows the merged entry when several files chunk the ride', async () => {
       copyFileSync(
         join(__dirname, '__fixtures__', 'synthetic.fit'),
