@@ -1175,6 +1175,7 @@ export function DashboardApp({
     </SectionCard>
   ) : null;
 
+<<<<<<< HEAD
   // The Diagnostics tab shows the whole tip list — the Summary column caps
   // it at three so the footer always fits.
   const diagnosticsCard = (
