@@ -495,30 +495,26 @@ describe('DashboardApp', () => {
       rmSync(actsDir, { recursive: true, force: true });
     });
 
-    it('shows fit stats when a matching activity exists', async () => {
+    it('shows fit stats in the summary when a matching activity exists', async () => {
       // the fake log's Log Time is 20:54:03 2026-01-07
       copyFileSync(
         join(__dirname, '__fixtures__', 'synthetic.fit'),
         join(actsDir, '2026-01-07-20-54-03.fit'),
       );
-      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
-      stdin.write('2');
+      const { lastFrame } = renderApp({ activitiesDir: actsDir });
       // the fit parse is async — poll until the card lands (bounded)
       let frame = '';
       for (let i = 0; i < 20 && !frame.includes('Performance'); i++) {
         await tick();
         frame = lastFrame() ?? '';
       }
-      expect(frame).toContain('Performance — .fit activity');
-      expect(frame).toContain('Elapsed:');
-      expect(frame).toContain('3600 s');
-      expect(frame).toContain('Calories:');
-      expect(frame).toContain('310');
-      expect(frame).toContain('Power (W)');
-      expect(frame).toContain('Heart rate (bpm)');
+      expect(frame).toContain('Performance');
+      expect(frame).toContain('Distance:');
+      expect(frame).toContain('Power:');
+      expect(frame).toContain('Heart Rate:');
     });
 
-    it('3 opens the full performance tab with charts', async () => {
+    it('3 opens the activities tab with the list and charts', async () => {
       copyFileSync(
         join(__dirname, '__fixtures__', 'synthetic.fit'),
         join(actsDir, '2026-01-07-20-54-03.fit'),
@@ -526,16 +522,37 @@ describe('DashboardApp', () => {
       const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
       stdin.write('3');
       let frame = '';
-      for (let i = 0; i < 20 && !frame.includes('Performance'); i++) {
+      for (let i = 0; i < 20 && !frame.includes('Activity'); i++) {
         await tick();
         frame = lastFrame() ?? '';
       }
-      expect(frame).toContain('Performance — .fit activity');
+      expect(frame).toContain('Activities');
+      expect(frame).toContain('2026-01-07-20-54-03');
       expect(frame).toContain('Power (W)');
       expect(frame).toContain('Heart rate (bpm)');
       expect(frame).toContain('Cadence (rpm)');
       expect(frame).toContain('Speed (m/s)');
       expect(frame).not.toContain('FPS — whole session');
+    });
+
+    it('shows the merged entry when several files chunk the ride', async () => {
+      copyFileSync(
+        join(__dirname, '__fixtures__', 'synthetic.fit'),
+        join(actsDir, '2026-01-07-20-54-03.fit'),
+      );
+      copyFileSync(
+        join(__dirname, '__fixtures__', 'synthetic.fit'),
+        join(actsDir, '2026-01-07-20-59-03.fit'),
+      );
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('3');
+      let frame = '';
+      for (let i = 0; i < 20 && !frame.includes('merged'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('This ride — merged');
+      expect(frame).toContain('2 samples from 2 files');
     });
 
     it('omits the card without a matching activity', async () => {

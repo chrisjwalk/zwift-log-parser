@@ -8,7 +8,8 @@ import {
   diagnoseSession,
   listLogFiles,
   loadConfig,
-  matchFitFile,
+  matchFitFiles,
+  mergeFitFiles,
   parseFit,
   parseLogTime,
   parseLogTimeToDate,
@@ -45,12 +46,12 @@ import type { AppOptions } from './App.js';
 // chart into one world full-width; Esc steps back up a level.
 // ---------------------------------------------------------------------------
 
-type TabId = 'summary' | 'session' | 'performance' | 'network' | 'devices';
+type TabId = 'summary' | 'session' | 'activities' | 'network' | 'devices';
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'summary', label: 'Summary' },
   { id: 'session', label: 'Session' },
-  { id: 'performance', label: 'Performance' },
+  { id: 'activities', label: 'Activities' },
   { id: 'network', label: 'Network' },
   { id: 'devices', label: 'Devices' },
 ];
@@ -258,6 +259,16 @@ export function DashboardApp({
           return;
         }
       }
+      if (tab === 'activities' && selectionCount > 0) {
+        if (key.upArrow) {
+          setActivityIndex((i) => Math.max(0, i - 1));
+          return;
+        }
+        if (key.downArrow) {
+          setActivityIndex((i) => Math.min(selectionCount - 1, i + 1));
+          return;
+        }
+      }
       if (input === 'l') {
         if (!file) {
           setStatus('Open a log file first (p)');
@@ -393,41 +404,130 @@ export function DashboardApp({
     </SectionCard>
   );
 
-  const [fitData, setFitData] = useState<FitFile | null>(null);
+  const [fitState, setFitState] = useState<{
+    activities: Array<{ name: string; time: string; fit: FitFile }>;
+    merged: ReturnType<typeof mergeFitFiles> | null;
+    matchedNames: string[];
+  } | null>(null);
+  const [activityIndex, setActivityIndex] = useState(0);
 
-  // Match the open log to its .fit activity file and parse the telemetry.
+  // Parse every .fit in the activities directory and build the merged view
+  // for the open log (Zwift chunks a ride across several files).
   useEffect(() => {
     let cancelled = false;
-    setFitData(null);
+    setFitState(null);
+    setActivityIndex(0);
     const logTime = analysis.content?.metadata?.logTime;
     if (file && activitiesDir && logTime) {
       const logDate = parseLogTimeToDate(logTime);
-      const match = logDate ? matchFitFile(activitiesDir, logDate) : null;
-      if (match) {
-        // an exact-size copy: Buffer.buffer can expose the whole pool
-        parseFit(Uint8Array.from(fs.readFileSync(match)).buffer)
-          .then((fit) => {
-            if (!cancelled) setFitData(fit);
-          })
-          .catch(() => {});
-      }
+      const matchedPaths = logDate ? matchFitFiles(activitiesDir, logDate) : [];
+      const allPaths = listLogFiles(activitiesDir, ['.fit']).map(
+        (entry) => entry.path,
+      );
+      Promise.all(
+        allPaths.map((fitPath) =>
+          parseFit(Uint8Array.from(fs.readFileSync(fitPath)).buffer).then(
+            (fit) => ({ fitPath, fit }),
+          ),
+        ),
+      )
+        .then((parsed) => {
+          if (cancelled) return;
+          const activities = parsed
+            .map(({ fitPath, fit }) => ({
+              name: path.basename(fitPath),
+              time: fit.sessions[0]?.startTime ?? '',
+              fit,
+            }))
+            .sort((a, b) => b.time.localeCompare(a.time));
+          const matched = parsed
+            .filter(({ fitPath }) => matchedPaths.includes(fitPath))
+            .map(({ fit }) => fit);
+          const matchedNames = matchedPaths.map((p) => path.basename(p));
+          const merged = matched.length > 0 ? mergeFitFiles(matched) : null;
+          const initialIndex =
+            matched.length > 1
+              ? 0
+              : Math.max(
+                  0,
+                  activities.findIndex((activity) =>
+                    matchedNames.includes(activity.name),
+                  ),
+                );
+          setActivityIndex(Math.max(0, initialIndex));
+          setFitState({ activities, merged, matchedNames });
+        })
+        .catch(() => {});
     }
     return () => {
       cancelled = true;
     };
   }, [file, activitiesDir, analysis.content?.metadata?.logTime]);
+  const activities = fitState?.activities ?? [];
+  const merged = fitState?.merged;
+  const showMergedRow = (fitState?.matchedNames.length ?? 0) > 1;
+  const selectionCount = (showMergedRow ? 1 : 0) + activities.length;
+  const selectedIndex = Math.min(
+    Math.max(0, activityIndex),
+    Math.max(0, selectionCount - 1),
+  );
+  const selectedIsMerged = showMergedRow && selectedIndex === 0;
+  const selectedFit = selectedIsMerged
+    ? null
+    : (activities[selectedIndex - (showMergedRow ? 1 : 0)]?.fit ?? null);
+  const selectedSession = selectedFit?.sessions[0];
+  const selectedRecords = selectedIsMerged
+    ? (merged?.records ?? [])
+    : (selectedFit?.records ?? []);
+  const selectedStats = selectedIsMerged
+    ? {
+        totalDistance: merged?.totalDistance,
+        avgPower: merged?.avgPower,
+        maxPower: merged?.maxPower,
+        avgHeartRate: merged?.avgHeartRate,
+        maxHeartRate: merged?.maxHeartRate,
+        avgCadence: merged?.avgCadence,
+        maxCadence: merged?.maxCadence,
+        avgSpeed: merged?.avgSpeed,
+        maxSpeed: merged?.maxSpeed,
+      }
+    : {
+        totalDistance: selectedSession?.totalDistance,
+        avgPower: selectedSession?.avgPower,
+        maxPower: selectedSession?.maxPower,
+        avgHeartRate: selectedSession?.avgHeartRate,
+        maxHeartRate: selectedSession?.maxHeartRate,
+        avgCadence: selectedSession?.avgCadence,
+        maxCadence: selectedSession?.maxCadence,
+        avgSpeed: selectedSession?.avgSpeed,
+        maxSpeed: selectedSession?.maxSpeed,
+      };
+  // The summary card shows the whole ride from the records themselves —
+  // session summaries are unreliable on some Zwift files.
+  const summaryStats = merged
+    ? {
+        totalDistance: merged.totalDistance,
+        avgPower: merged.avgPower,
+        maxPower: merged.maxPower,
+        avgHeartRate: merged.avgHeartRate,
+        maxHeartRate: merged.maxHeartRate,
+        avgCadence: merged.avgCadence,
+        maxCadence: merged.maxCadence,
+        avgSpeed: merged.avgSpeed,
+        maxSpeed: merged.maxSpeed,
+      }
+    : undefined;
 
-  const fitSession = fitData?.sessions[0];
-  const powerSeries = (fitData?.records ?? [])
+  const powerSeries = selectedRecords
     .filter((record) => record.power !== undefined)
     .map((record) => record.power as number);
-  const heartRateSeries = (fitData?.records ?? [])
+  const heartRateSeries = selectedRecords
     .filter((record) => record.heartRate !== undefined)
     .map((record) => record.heartRate as number);
-  const cadenceSeries = (fitData?.records ?? [])
+  const cadenceSeries = selectedRecords
     .filter((record) => record.cadence !== undefined)
     .map((record) => record.cadence as number);
-  const speedSeries = (fitData?.records ?? [])
+  const speedSeries = selectedRecords
     .filter((record) => record.speed !== undefined)
     .map((record) => record.speed as number);
   const hasPowerData = powerSeries.some((value) => value > 0);
@@ -435,13 +535,13 @@ export function DashboardApp({
   const hasCadenceData = cadenceSeries.some((value) => value > 0);
   const hasSpeedData = speedSeries.some((value) => value > 0);
 
-  const performanceSummaryCard = fitSession ? (
+  const performanceSummaryCard = summaryStats ? (
     <SectionCard title="Performance">
       <FieldRow
         label="Distance:"
         value={
-          fitSession.totalDistance !== undefined
-            ? `${fitSession.totalDistance.toFixed(1)} m`
+          summaryStats.totalDistance !== undefined
+            ? `${summaryStats.totalDistance.toFixed(1)} m`
             : undefined
         }
       />
@@ -449,8 +549,8 @@ export function DashboardApp({
         <FieldRow
           label="Power:"
           value={
-            fitSession.avgPower !== undefined
-              ? `${fitSession.avgPower} / ${fitSession.maxPower} W`
+            summaryStats.avgPower !== undefined
+              ? `${Math.round(summaryStats.avgPower)} / ${summaryStats.maxPower} W`
               : undefined
           }
         />
@@ -459,20 +559,12 @@ export function DashboardApp({
         <FieldRow
           label="Heart Rate:"
           value={
-            fitSession.avgHeartRate !== undefined
-              ? `${fitSession.avgHeartRate} / ${fitSession.maxHeartRate} bpm`
+            summaryStats.avgHeartRate !== undefined
+              ? `${Math.round(summaryStats.avgHeartRate)} / ${summaryStats.maxHeartRate} bpm`
               : undefined
           }
         />
       )}
-      <FieldRow
-        label="Calories:"
-        value={
-          fitSession.totalCalories !== undefined
-            ? String(fitSession.totalCalories)
-            : undefined
-        }
-      />
     </SectionCard>
   ) : null;
 
@@ -539,7 +631,7 @@ export function DashboardApp({
     },
     {
       id: 'performance',
-      rows: fitSession ? 3 + 2 : 0,
+      rows: summaryStats ? 3 + 2 : 0,
     },
     {
       id: 'diagnostics',
@@ -997,84 +1089,134 @@ export function DashboardApp({
     </Box>
   );
 
-  const performanceCard = fitData && (
-    <SectionCard title="Performance — .fit activity">
-      {fitSession ? (
-        <>
-          <FieldRow
-            label="Distance:"
-            value={
-              fitSession.totalDistance !== undefined
-                ? `${fitSession.totalDistance.toFixed(1)} m`
-                : undefined
-            }
-          />
-          <FieldRow
-            label="Elapsed:"
-            value={
-              fitSession.totalElapsedTime !== undefined
-                ? `${Math.round(fitSession.totalElapsedTime)} s`
-                : undefined
-            }
-          />
-          {hasPowerData && (
-            <FieldRow
-              label="Avg / Max Power:"
-              value={
-                fitSession.avgPower !== undefined
-                  ? `${fitSession.avgPower} / ${fitSession.maxPower} W`
-                  : undefined
-              }
-            />
-          )}
-          {hasHeartRateData && (
-            <FieldRow
-              label="Avg / Max HR:"
-              value={
-                fitSession.avgHeartRate !== undefined
-                  ? `${fitSession.avgHeartRate} / ${fitSession.maxHeartRate} bpm`
-                  : undefined
-              }
-            />
-          )}
-          {hasCadenceData && (
-            <FieldRow
-              label="Avg Cadence:"
-              value={
-                fitSession.avgCadence !== undefined
-                  ? `${fitSession.avgCadence} rpm`
-                  : undefined
-              }
-            />
-          )}
-          <FieldRow
-            label="Ascent:"
-            value={
-              fitSession.totalAscent !== undefined
-                ? `${fitSession.totalAscent} m`
-                : undefined
-            }
-          />
-          <FieldRow
-            label="Calories:"
-            value={
-              fitSession.totalCalories !== undefined
-                ? String(fitSession.totalCalories)
-                : undefined
-            }
-          />
-          {hasPowerData && renderFitChart('Power (W)', powerSeries, 'yellow')}
-          {hasHeartRateData &&
-            renderFitChart('Heart rate (bpm)', heartRateSeries, 'red')}
-          {hasCadenceData &&
-            renderFitChart('Cadence (rpm)', cadenceSeries, 'green')}
-          {hasSpeedData && renderFitChart('Speed (m/s)', speedSeries, 'blue')}
-        </>
-      ) : (
-        <Text dimColor>No session summary in this activity file.</Text>
+  const activityDetail = (selectionCount > 0 || activities.length > 0) && (
+    <SectionCard
+      title={
+        selectedIsMerged
+          ? 'This ride — merged .fit activities'
+          : selectedFit
+            ? `Activity — ${activities[selectedIndex - (showMergedRow ? 1 : 0)]?.name}`
+            : 'Activity'
+      }
+    >
+      <FieldRow
+        label="Distance:"
+        value={
+          selectedStats.totalDistance !== undefined
+            ? `${selectedStats.totalDistance.toFixed(1)} m`
+            : undefined
+        }
+      />
+      {selectedSession && (
+        <FieldRow
+          label="Elapsed:"
+          value={
+            selectedSession.totalElapsedTime !== undefined
+              ? `${Math.round(selectedSession.totalElapsedTime)} s`
+              : undefined
+          }
+        />
       )}
+      {hasPowerData && (
+        <FieldRow
+          label="Avg / Max Power:"
+          value={
+            selectedStats.avgPower !== undefined
+              ? `${Math.round(selectedStats.avgPower)} / ${selectedStats.maxPower} W`
+              : undefined
+          }
+        />
+      )}
+      {hasHeartRateData && (
+        <FieldRow
+          label="Avg / Max HR:"
+          value={
+            selectedStats.avgHeartRate !== undefined
+              ? `${Math.round(selectedStats.avgHeartRate)} / ${selectedStats.maxHeartRate} bpm`
+              : undefined
+          }
+        />
+      )}
+      {hasCadenceData && (
+        <FieldRow
+          label="Avg Cadence:"
+          value={
+            selectedStats.avgCadence !== undefined
+              ? `${Math.round(selectedStats.avgCadence)} rpm`
+              : undefined
+          }
+        />
+      )}
+      {selectedSession?.totalAscent !== undefined && (
+        <FieldRow label="Ascent:" value={`${selectedSession.totalAscent} m`} />
+      )}
+      {selectedSession?.totalCalories !== undefined && (
+        <FieldRow
+          label="Calories:"
+          value={String(selectedSession.totalCalories)}
+        />
+      )}
+      {hasPowerData && renderFitChart('Power (W)', powerSeries, 'yellow')}
+      {hasHeartRateData &&
+        renderFitChart('Heart rate (bpm)', heartRateSeries, 'red')}
+      {hasCadenceData &&
+        renderFitChart('Cadence (rpm)', cadenceSeries, 'green')}
+      {hasSpeedData && renderFitChart('Speed (m/s)', speedSeries, 'blue')}
     </SectionCard>
   );
+
+  const activitiesListCard =
+    activities.length > 0 ? (
+      <SectionCard title="Activities">
+        {showMergedRow && merged !== null && (
+          <Text>
+            {selectedIndex === 0 ? '▶ ' : '  '}
+            <Text
+              color={selectedIndex === 0 ? 'cyan' : undefined}
+              bold={selectedIndex === 0}
+            >
+              This ride — merged
+            </Text>
+            <Text dimColor>
+              {' — '}
+              {merged.totalDistance !== undefined
+                ? `${merged.totalDistance.toFixed(1)} m · `
+                : ''}
+              {merged.records.length} samples from{' '}
+              {fitState?.matchedNames.length ?? activities.length} file
+              {(fitState?.matchedNames.length ?? activities.length) === 1
+                ? ''
+                : 's'}
+            </Text>
+          </Text>
+        )}
+        {activities.map((activity, i) => {
+          const listIndex = (showMergedRow ? 1 : 0) + i;
+          const highlighted = listIndex === selectedIndex;
+          const session = activity.fit.sessions[0];
+          return (
+            <Text key={activity.name}>
+              {highlighted ? '▶ ' : '  '}
+              <Text color={highlighted ? 'cyan' : undefined} bold={highlighted}>
+                {activity.name.replace(/\.fit$/, '')}
+              </Text>
+              <Text dimColor>
+                {' — '}
+                {session?.totalElapsedTime !== undefined
+                  ? `${Math.round(session.totalElapsedTime)} s · `
+                  : ''}
+                {session?.totalDistance !== undefined
+                  ? `${session.totalDistance.toFixed(1)} m`
+                  : ''}
+                {session?.avgPower
+                  ? ` · avg ${Math.round(session.avgPower)} W`
+                  : ''}
+              </Text>
+            </Text>
+          );
+        })}
+      </SectionCard>
+    ) : null;
 
   const sectionView =
     tab === 'session' ? (
@@ -1084,18 +1226,21 @@ export function DashboardApp({
         <Box flexDirection="column">
           {sessionCard}
           {gameCard}
-          {performanceCard}
         </Box>
       )
-    ) : tab === 'performance' ? (
-      (performanceCard ?? (
-        <SectionCard title="Performance">
-          <Text dimColor>
-            No matching .fit activity for this log - ride files live in the
-            activities directory (see --activities-dir).
-          </Text>
-        </SectionCard>
-      ))
+    ) : tab === 'activities' ? (
+      <Box flexDirection="column">
+        {activitiesListCard}
+        {activityDetail}
+        {activities.length === 0 && (
+          <SectionCard title="Activities">
+            <Text dimColor>
+              No .fit activities found - ride files live in the activities
+              directory (see --activities-dir).
+            </Text>
+          </SectionCard>
+        )}
+      </Box>
     ) : tab === 'network' ? (
       networkCard
     ) : (
