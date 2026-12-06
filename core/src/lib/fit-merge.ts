@@ -22,6 +22,18 @@ export interface MergedFit {
   maxSpeed?: number;
 }
 
+/** The records whose timestamps fall inside the window, inclusive. */
+export function filterRecordsByWindow(
+  records: FitRecord[],
+  start: Date,
+  end: Date,
+): FitRecord[] {
+  return records.filter((record) => {
+    const time = new Date(record.time).getTime();
+    return time >= start.getTime() && time <= end.getTime();
+  });
+}
+
 function average(values: number[]): number | undefined {
   if (values.length === 0) return undefined;
   return values.reduce((sum, value) => sum + value, 0) / values.length;

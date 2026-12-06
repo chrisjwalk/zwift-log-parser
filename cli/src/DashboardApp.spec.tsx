@@ -835,6 +835,132 @@ describe('DashboardApp', () => {
     expect(frame).toContain('video cooldown samples');
   });
 
+  describe('world performance strip', () => {
+    let actsDir: string;
+
+    // a fit whose records fall inside London's window (10:00-11:05 on
+    // 2026-01-07) — FIT-epoch u32 timestamps
+    const worldFit = (): Uint8Array => {
+      const chunks: Uint8Array[] = [];
+      const header = new Uint8Array(14);
+      header[0] = 14;
+      header[1] = 0x20;
+      header[8] = 0x2e;
+      header[9] = 0x46;
+      header[10] = 0x49;
+      header[11] = 0x54;
+      chunks.push(header);
+      const def = (
+        local: number,
+        globalNum: number,
+        fields: Array<[number, number, number]>,
+      ) => {
+        const b = new Uint8Array(7 + fields.length * 3);
+        b[0] = 0x60 | local;
+        b[1] = 0;
+        b[2] = 0;
+        b[3] = globalNum & 0xff;
+        b[4] = (globalNum >> 8) & 0xff;
+        b[5] = fields.length;
+        fields.forEach(([num, size, baseType], i) => {
+          b[6 + i * 3] = num;
+          b[7 + i * 3] = size;
+          b[8 + i * 3] = baseType;
+        });
+        b[6 + fields.length * 3] = 0;
+        chunks.push(b);
+      };
+      const data = (local: number, values: Array<[number, number]>) => {
+        const b = new Uint8Array(
+          1 + values.reduce((s, [, size]) => s + size, 0),
+        );
+        let i = 0;
+        b[i++] = local;
+        for (const [v, size] of values) {
+          for (let byte = 0; byte < size; byte++)
+            b[i++] = (v >> (byte * 8)) & 0xff;
+        }
+        return b;
+      };
+      def(0, 0, [
+        [0, 1, 0x00],
+        [1, 2, 0x84],
+        [2, 2, 0x84],
+        [3, 4, 0x0c],
+      ]);
+      chunks.push(
+        data(0, [
+          [4, 1],
+          [255, 2],
+          [1, 2],
+          [0, 4],
+        ]),
+      );
+      def(1, 20, [
+        [253, 4, 0x86],
+        [3, 1, 0x02],
+        [7, 2, 0x84],
+        [6, 2, 0x84],
+      ]);
+      // local 10:05 and 10:06 on 2026-01-07 — same clock the world window
+      // uses, so the spec is timezone-proof
+      const fitSeconds = (localMs: number) =>
+        Math.round(localMs / 1000) - 631065600;
+      chunks.push(
+        data(1, [
+          [fitSeconds(new Date(2026, 0, 7, 10, 5, 0).getTime()), 4],
+          [150, 1],
+          [200, 2],
+          [9720, 2],
+        ]),
+      );
+      chunks.push(
+        data(1, [
+          [fitSeconds(new Date(2026, 0, 7, 10, 6, 0).getTime()), 4],
+          [152, 1],
+          [220, 2],
+          [9860, 2],
+        ]),
+      );
+      const body = new Uint8Array(chunks.reduce((s, c) => s + c.length, 0));
+      let off = 0;
+      for (const c of chunks) {
+        body.set(c, off);
+        off += c.length;
+      }
+      body[4] = (body.length - 14) & 0xff;
+      body[5] = ((body.length - 14) >> 8) & 0xff;
+      body[6] = ((body.length - 14) >> 16) & 0xff;
+      body[7] = ((body.length - 14) >> 24) & 0xff;
+      return body;
+    };
+
+    beforeEach(() => {
+      actsDir = mkdtempSync(join(tmpdir(), 'zlp-acts-'));
+      writeFileSync(join(actsDir, '2026-01-07-20-54-03.fit'), worldFit());
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+    });
+
+    afterEach(() => {
+      rmSync(actsDir, { recursive: true, force: true });
+    });
+
+    it('shows power and heart rate charts for the drilled world', async () => {
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('b'); // London
+      let frame = '';
+      for (let i = 0; i < 40 && !frame.includes('Power (W) — London'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('📍 London');
+      expect(frame).toContain('Power (W) — London');
+      expect(frame).toContain('Heart rate (bpm) — London');
+    });
+  });
+
   describe('sessions card', () => {
     it('lists the configured directory sessions in the summary', () => {
       const sessionsDir = mkdtempSync(join(tmpdir(), 'zlp-sessions-'));

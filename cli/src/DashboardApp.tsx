@@ -8,6 +8,7 @@ import {
   diagnoseSession,
   listLogFiles,
   loadConfig,
+  filterRecordsByWindow,
   matchFitFiles,
   mergeFitFiles,
   parseFit,
@@ -583,6 +584,42 @@ export function DashboardApp({
 
   const activeWorld =
     worldIndex >= 0 && worldIndex < worlds.length ? worlds[worldIndex] : null;
+  // The drilled world's own performance: fit records inside its time window.
+  const worldWindow =
+    activeWorld && metadata?.logTime
+      ? (() => {
+          const logDate = parseLogTimeToDate(metadata.logTime);
+          if (!logDate) return null;
+          const [sh, sm, ss] = activeWorld[1].startTime.split(':').map(Number);
+          const [eh, em, es] = activeWorld[1].endTime.split(':').map(Number);
+          const base = [
+            logDate.getFullYear(),
+            logDate.getMonth(),
+            logDate.getDate(),
+          ] as const;
+          return {
+            start: new Date(base[0], base[1], base[2], sh, sm, ss),
+            end: new Date(base[0], base[1], base[2], eh, em, es),
+          };
+        })()
+      : null;
+  const worldRecords =
+    worldWindow && merged
+      ? filterRecordsByWindow(
+          merged.records,
+          worldWindow.start,
+          worldWindow.end,
+        )
+      : [];
+  const worldPowerSeries = worldRecords
+    .filter((record) => record.power !== undefined)
+    .map((record) => record.power as number);
+  const worldHeartRateSeries = worldRecords
+    .filter((record) => record.heartRate !== undefined)
+    .map((record) => record.heartRate as number);
+  const hasWorldPowerData = worldPowerSeries.some((value) => value > 0);
+  const hasWorldHeartRateData = worldHeartRateSeries.some((value) => value > 0);
+
   const chartStats = activeWorld
     ? analysis.parser.calculateFpsStats(activeWorld[1].fps)
     : sessionFps;
@@ -742,73 +779,120 @@ export function DashboardApp({
     </Box>
   );
 
-  const renderChartSection = (chartHeight: number) => (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor="#30363d"
-      paddingX={1}
-      flexGrow={1}
-      marginRight={layout.twoColumns && !activeWorld ? 1 : 0}
-    >
-      <Text bold color={activeWorld ? 'magenta' : 'blue'}>
-        {activeWorld ? `📍 ${activeWorld[0]}` : 'FPS — whole session'}
-      </Text>
-      {hasFps ? (
-        <>
-          {chartHeight < MIN_CHART_HEIGHT ? (
-            <Text color="yellow">
-              Not enough room for the chart — make the terminal taller.
+  const worldPerfStripHeight =
+    activeWorld && (hasWorldPowerData || hasWorldHeartRateData)
+      ? (hasWorldPowerData ? 5 : 0) + (hasWorldHeartRateData ? 5 : 0)
+      : 0;
+
+  const renderChartSection = (chartHeight: number) => {
+    const fpsHeight = Math.max(
+      MIN_CHART_HEIGHT,
+      chartHeight - worldPerfStripHeight,
+    );
+    return (
+      <Box
+        flexDirection="column"
+        borderStyle="round"
+        borderColor="#30363d"
+        paddingX={1}
+        flexGrow={1}
+        marginRight={layout.twoColumns && !activeWorld ? 1 : 0}
+      >
+        <Text bold color={activeWorld ? 'magenta' : 'blue'}>
+          {activeWorld ? `📍 ${activeWorld[0]}` : 'FPS — whole session'}
+        </Text>
+        {hasFps ? (
+          <>
+            {chartHeight < MIN_CHART_HEIGHT ? (
+              <Text color="yellow">
+                Not enough room for the chart — make the terminal taller.
+              </Text>
+            ) : (
+              <Text color={activeWorld ? 'magenta' : 'cyan'}>
+                {asciichart.plot(
+                  [
+                    analysis.parser.downsampleData(
+                      chartData,
+                      activeWorld ? layout.fullChartWidth : layout.chartWidth,
+                    ),
+                  ],
+                  {
+                    height: fpsHeight,
+                    min: Math.floor(chartStats.min) - 5,
+                    max: Math.ceil(chartStats.max) + 5,
+                  },
+                )}
+              </Text>
+            )}
+            {activeWorld ? (
+              <Text dimColor>
+                {analysis.parser.calculateDuration(
+                  activeWorld[1].startTime,
+                  activeWorld[1].endTime,
+                )}{' '}
+                · Min {Math.round(chartStats.min)} · P1{' '}
+                {Math.round(chartStats.p1)} · Avg {chartStats.avg.toFixed(1)} ·
+                P95 {Math.round(chartStats.p95)} · Max{' '}
+                {Math.round(chartStats.max)} · {chartStats.count} samples
+                {activeDiagnosis &&
+                  ` · score ${activeDiagnosis.score} ${activeDiagnosis.grade}`}{' '}
+                · esc back
+              </Text>
+            ) : (
+              <Text dimColor>
+                {entries[0].timestamp} — {entries[entries.length - 1].timestamp}{' '}
+                · {sessionFps.count} samples
+              </Text>
+            )}
+          </>
+        ) : (
+          <Text color="yellow">
+            {loaded
+              ? options.fps
+                ? 'No FPS entries found in log file.'
+                : 'FPS analysis disabled (--no-fps).'
+              : 'No log open — press p to open one.'}
+          </Text>
+        )}
+        {activeWorld && hasWorldPowerData && (
+          <Box flexDirection="column">
+            <Text color="yellow" bold>
+              Power (W) — {activeWorld[0]}
             </Text>
-          ) : (
-            <Text color={activeWorld ? 'magenta' : 'cyan'}>
+            <Text color="yellow">
               {asciichart.plot(
                 [
                   analysis.parser.downsampleData(
-                    chartData,
-                    activeWorld ? layout.fullChartWidth : layout.chartWidth,
+                    worldPowerSeries,
+                    layout.fullChartWidth,
                   ),
                 ],
-                {
-                  height: chartHeight,
-                  min: Math.floor(chartStats.min) - 5,
-                  max: Math.ceil(chartStats.max) + 5,
-                },
+                { height: 4 },
               )}
             </Text>
-          )}
-          {activeWorld ? (
-            <Text dimColor>
-              {analysis.parser.calculateDuration(
-                activeWorld[1].startTime,
-                activeWorld[1].endTime,
-              )}{' '}
-              · Min {Math.round(chartStats.min)} · P1{' '}
-              {Math.round(chartStats.p1)} · Avg {chartStats.avg.toFixed(1)} ·
-              P95 {Math.round(chartStats.p95)} · Max{' '}
-              {Math.round(chartStats.max)} · {chartStats.count} samples
-              {activeDiagnosis &&
-                ` · score ${activeDiagnosis.score} ${activeDiagnosis.grade}`}{' '}
-              · esc back
+          </Box>
+        )}
+        {activeWorld && hasWorldHeartRateData && (
+          <Box flexDirection="column">
+            <Text color="red" bold>
+              Heart rate (bpm) — {activeWorld[0]}
             </Text>
-          ) : (
-            <Text dimColor>
-              {entries[0].timestamp} — {entries[entries.length - 1].timestamp} ·{' '}
-              {sessionFps.count} samples
+            <Text color="red">
+              {asciichart.plot(
+                [
+                  analysis.parser.downsampleData(
+                    worldHeartRateSeries,
+                    layout.fullChartWidth,
+                  ),
+                ],
+                { height: 4 },
+              )}
             </Text>
-          )}
-        </>
-      ) : (
-        <Text color="yellow">
-          {loaded
-            ? options.fps
-              ? 'No FPS entries found in log file.'
-              : 'FPS analysis disabled (--no-fps).'
-            : 'No log open — press p to open one.'}
-        </Text>
-      )}
-    </Box>
-  );
+          </Box>
+        )}
+      </Box>
+    );
+  };
 
   const infoSection = (
     <Box
