@@ -29,6 +29,8 @@ export type ComparisonSession = {
   endTime?: string;
   score?: number;
   grade?: ComparisonGrade;
+  /** Equipped bike ID — numeric; differs when the player changed frames. */
+  bikeId?: string;
 };
 
 /** Settings tracked for config-change detection between consecutive sessions. */
@@ -241,9 +243,12 @@ export function summarizeLog(
   const startTime = entries[0]?.timestamp;
   const endTime = entries[entries.length - 1]?.timestamp;
 
+  const gameData = parser.parseGameData(content);
+
   return {
     logFileName,
     date: metadata.logTime,
+    bikeId: gameData.bikeId,
     duration:
       startTime && endTime
         ? parser.calculateDuration(startTime, endTime)

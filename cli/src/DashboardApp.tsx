@@ -344,7 +344,8 @@ export function DashboardApp({
       {newestSessions.map((session, i) => {
         const highlighted = i === Math.max(0, sessionIndex);
         const active = file && session.logFileName === path.basename(file);
-        const prevScore = sessions[sessions.indexOf(session) - 1]?.score;
+        const prevSession = sessions[sessions.indexOf(session) - 1];
+        const prevScore = prevSession?.score;
         const deltaScore =
           session.score !== undefined && prevScore !== undefined
             ? session.score - prevScore
@@ -366,6 +367,11 @@ export function DashboardApp({
                 : ''}
               {deltaScore !== undefined && deltaScore !== 0
                 ? ` · ${deltaScore > 0 ? '▲ +' : '▼ '}${deltaScore}`
+                : ''}
+              {session.bikeId !== undefined &&
+              prevSession &&
+              prevSession.bikeId !== session.bikeId
+                ? ' · new bike'
                 : ''}
               {active ? ' · (open)' : ''}
             </Text>
@@ -847,14 +853,57 @@ export function DashboardApp({
     </SectionCard>
   );
 
+  const gameData = analysis.gameData;
+  const hasGameRows =
+    Boolean(gameData.activityName) ||
+    Boolean(gameData.groupEvent) ||
+    Boolean(gameData.trainingPlan) ||
+    Boolean(gameData.bikeId) ||
+    gameData.rideOnCount > 0;
+
+  const gameCard = hasGameRows ? (
+    <SectionCard title="Game">
+      {gameData.activityName !== undefined && (
+        <FieldRow label="Activity:" value={gameData.activityName} />
+      )}
+      {gameData.groupEvent !== undefined && (
+        <FieldRow
+          label="Group Event:"
+          value={
+            gameData.groupSubgroup
+              ? `${gameData.groupEvent} — ${gameData.groupSubgroup}`
+              : gameData.groupEvent
+          }
+        />
+      )}
+      {gameData.trainingPlan !== undefined && (
+        <FieldRow label="Training Plan:" value={gameData.trainingPlan} />
+      )}
+      <FieldRow label="Ride-ons:" value={String(gameData.rideOnCount)} />
+      {gameData.bikeId !== undefined && (
+        <FieldRow label="Bike ID:" value={gameData.bikeId} />
+      )}
+      {gameData.jerseyId !== undefined && (
+        <FieldRow label="Jersey ID:" value={gameData.jerseyId} />
+      )}
+    </SectionCard>
+  ) : null;
+
   const sectionView =
-    tab === 'session'
-      ? analysis.launcherStats.isLauncherLog
-        ? launcherCard
-        : sessionCard
-      : tab === 'network'
-        ? networkCard
-        : devicesCard;
+    tab === 'session' ? (
+      analysis.launcherStats.isLauncherLog ? (
+        launcherCard
+      ) : (
+        <Box flexDirection="column">
+          {sessionCard}
+          {gameCard}
+        </Box>
+      )
+    ) : tab === 'network' ? (
+      networkCard
+    ) : (
+      devicesCard
+    );
 
   return (
     <Box flexDirection="column" paddingX={1} paddingBottom={1}>

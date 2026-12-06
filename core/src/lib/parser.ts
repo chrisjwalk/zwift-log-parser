@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { parseGameData } from './game-data';
 
 export type FPSEntry = {
   timestamp: string;
@@ -745,6 +746,10 @@ export class ZwiftLogParser {
    * launches). Detected by its "Launcher: " line marker so the dashboard can
    * show a launcher card instead of an empty game session.
    */
+  parseGameData(content: string): ReturnType<typeof parseGameData> {
+    return parseGameData(content);
+  }
+
   parseLauncherLog(content: string): {
     isLauncherLog: boolean;
     launcherVersion?: string;
