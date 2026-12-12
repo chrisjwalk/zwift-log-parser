@@ -638,4 +638,15 @@ describe('diagnoseSession tips', () => {
       false,
     );
   });
+
+  it('does not flag deliberate unpairs as device dropouts', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      devices: [{ name: 'KICKR', roles: ['Power'] }],
+      deviceStats: [{ name: 'KICKR', disconnects: 3, errorDisconnects: 0 }],
+    });
+    expect(result?.tips.some((t) => t.text.includes('power device'))).toBe(
+      false,
+    );
+  });
 });
