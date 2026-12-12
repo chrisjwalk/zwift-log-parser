@@ -243,7 +243,7 @@ describe('DashboardApp', () => {
     const frame = lastFrame() ?? '';
     expect(frame).toContain('+2 more tips');
     // the footer still fits below the capped tips
-    expect(frame).toContain('q quit · 1-4 view');
+    expect(frame).toContain('q quit · 1-5 view');
   });
 
   it('drops the lowest-priority info cards on short terminals', () => {
@@ -341,7 +341,7 @@ describe('DashboardApp', () => {
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
-      'q quit · 1-4 view · a-z world · l live · p open · r report · j JSON',
+      'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON',
     );
   });
 
@@ -1014,5 +1014,76 @@ describe('DashboardApp', () => {
     await tick();
     expect(lastFrame()).toContain('Video Capture:');
     expect(lastFrame()).toContain('enabled');
+  });
+  describe('diagnostics tab', () => {
+    it('shows the tab in the nav strip', () => {
+      const { lastFrame } = renderApp();
+      expect(lastFrame()).toContain('5. Diagnostics');
+    });
+
+    it('5 opens the full tip list, uncapped', async () => {
+      // Six tips: stutter + UDP + TCP + three config suggestions — the
+      // summary column caps at three, so the tab must show the rest.
+      (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
+        metadata: { ...defaultMetadata, shadowResolution: '4096x4096' },
+        fps: fpsEntries,
+        routes: [],
+      });
+      (
+        mockMethods.calculateFpsStats as ReturnType<typeof vi.fn>
+      ).mockReturnValue({
+        avg: 45,
+        min: 20,
+        max: 60,
+        p1: 20,
+        p95: 59,
+        count: 610,
+      });
+      (
+        mockMethods.parseNetworkStats as ReturnType<typeof vi.fn>
+      ).mockReturnValue({ tcpDisconnects: 3, udpTimeouts: 3 });
+      const { stdin, lastFrame } = renderApp();
+      // The summary column caps the list at three.
+      expect(lastFrame()).toContain('+3 more tips');
+      stdin.write('5');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Performance Score:');
+      // Tips past the summary's three-tip cap are all visible here.
+      expect(frame).toContain('dropping to high');
+      expect(frame).toContain('4096');
+      expect(frame).toContain('1440p');
+      expect(frame).toContain('Frequent stutters');
+      expect(frame).toContain('UDP timeouts');
+      expect(frame).toContain('TCP disconnects');
+      // No cap line, and no summary chart on a tab view.
+      expect(frame).not.toContain('more tips in the full report');
+      expect(frame).not.toContain('FPS — whole session');
+    });
+
+    it('5 shows a placeholder when there is no diagnosis', async () => {
+      (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
+        metadata: defaultMetadata,
+        fps: [],
+        routes: [],
+      });
+      (
+        mockMethods.calculateFpsStats as ReturnType<typeof vi.fn>
+      ).mockReturnValue({
+        avg: 0,
+        min: 0,
+        max: 0,
+        p1: 0,
+        p95: 0,
+        count: 0,
+      });
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('5');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Diagnostics');
+      expect(frame).toContain('No diagnosis');
+      expect(frame).not.toContain('Performance Score:');
+    });
   });
 });
