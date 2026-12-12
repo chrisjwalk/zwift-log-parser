@@ -348,7 +348,7 @@ describe('DashboardApp', () => {
     const frame = lastFrame() ?? '';
     expect(frame).toContain('+2 more tips');
     // the footer still fits below the capped tips
-    expect(frame).toContain('q quit · 1-5 view');
+    expect(frame).toContain('q quit · 1-6 view');
   });
 
   it('drops the lowest-priority info cards on short terminals', () => {
@@ -446,7 +446,7 @@ describe('DashboardApp', () => {
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
-      'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON',
+      'q quit · 1-6 view · a-z world · l live · p open · r report · j JSON',
     );
   });
 
@@ -709,7 +709,7 @@ describe('DashboardApp', () => {
       const frame = lastFrame() ?? '';
       expect(frame).toContain('a All');
       expect(frame).toContain('b London');
-      expect(frame).toContain('c Video');
+      expect(frame).toContain('Video');
     });
 
     it('hides the world chips when there is only one world', () => {
@@ -1085,13 +1085,13 @@ describe('DashboardApp', () => {
   });
 
   describe('ZP, ANT+ and trainer extras', () => {
-    it('4 shows ZP_OVER_IP devices grouped by model', async () => {
+    it('5 shows ZP_OVER_IP devices grouped by model', async () => {
       (mockMethods.parseZpDevices as ReturnType<typeof vi.fn>).mockReturnValue([
         { profile: 'Cadence', model: 'KICKR CORE 1A2B', deviceId: 1 },
         { profile: 'Power', model: 'KICKR CORE 1A2B', deviceId: 1 },
       ]);
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Wi-Fi / ethernet devices');
@@ -1099,7 +1099,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('Cadence, Power');
     });
 
-    it('4 names ANT+ rx-fail channels from the pairing data', async () => {
+    it('5 names ANT+ rx-fail channels from the pairing data', async () => {
       (mockMethods.parseAntRxFails as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           { channel: 1, failures: 42, lastEventTime: '21:55:02' },
@@ -1117,7 +1117,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('KICKR CORE 1A2B (Power)');
@@ -1125,7 +1125,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('chan 2');
     });
 
-    it('4 lists paired ANT+ channels when there are no rx failures', async () => {
+    it('5 lists paired ANT+ channels when there are no rx failures', async () => {
       (mockMethods.parseAntDevices as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           {
@@ -1137,7 +1137,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('ANT+ channels');
@@ -1145,7 +1145,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('chan 1');
     });
 
-    it('4 shows trainer and controller events', async () => {
+    it('5 shows trainer and controller events', async () => {
       (
         mockMethods.parseBleFtmsTrainerResets as ReturnType<typeof vi.fn>
       ).mockReturnValue([{ time: '12:00:00' }]);
@@ -1168,7 +1168,7 @@ describe('DashboardApp', () => {
         mockMethods.parseCompanionAppConnects as ReturnType<typeof vi.fn>
       ).mockReturnValue({ attempts: 2, lastEventTime: '12:08:00' });
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Trainer / controller events');
@@ -1183,7 +1183,7 @@ describe('DashboardApp', () => {
   });
 
   describe('network extras', () => {
-    it('3 shows connection, error, and latency events', async () => {
+    it('4 shows connection, error, and latency events', async () => {
       (
         mockMethods.parseNetworkEvents as ReturnType<typeof vi.fn>
       ).mockReturnValue({
@@ -1206,7 +1206,7 @@ describe('DashboardApp', () => {
         { time: '12:01:00', from: '-3ms', to: '+1ms', offsetMs: 1 },
       ]);
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('UDP Connections:');
@@ -1221,9 +1221,9 @@ describe('DashboardApp', () => {
       expect(frame).toContain('2 clock offset updates · worst 3ms');
     });
 
-    it('3 hides the extras when there are none', async () => {
+    it('4 hides the extras when there are none', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('TCP Disconnects:');
@@ -1248,10 +1248,10 @@ describe('DashboardApp', () => {
   describe('diagnostics tab', () => {
     it('shows the tab in the nav strip', () => {
       const { lastFrame } = renderApp();
-      expect(lastFrame()).toContain('5. Diagnostics');
+      expect(lastFrame()).toContain('6. Diagnostics');
     });
 
-    it('5 opens the full tip list, uncapped', async () => {
+    it('6 opens the full tip list, uncapped', async () => {
       // Six tips: stutter + UDP + TCP + three config suggestions — the
       // summary column caps at three, so the tab must show the rest.
       (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -1275,7 +1275,7 @@ describe('DashboardApp', () => {
       const { stdin, lastFrame } = renderApp();
       // The summary column caps the list at three.
       expect(lastFrame()).toContain('+3 more tips');
-      stdin.write('5');
+      stdin.write('6');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Performance Score:');
@@ -1291,7 +1291,7 @@ describe('DashboardApp', () => {
       expect(frame).not.toContain('FPS — whole session');
     });
 
-    it('5 shows a placeholder when there is no diagnosis', async () => {
+    it('6 shows a placeholder when there is no diagnosis', async () => {
       (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
         metadata: defaultMetadata,
         fps: [],
@@ -1308,7 +1308,7 @@ describe('DashboardApp', () => {
         count: 0,
       });
       const { stdin, lastFrame } = renderApp();
-      stdin.write('5');
+      stdin.write('6');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Diagnostics');

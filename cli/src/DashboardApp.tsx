@@ -42,18 +42,13 @@ import type { AppOptions } from './App.js';
 // never hands the terminal back and forth to a separate prompt library.
 //
 // Navigation mirrors the HTML report's sections: a tab strip on top
-// (Summary · Session · Network · Devices · Diagnostics, keys 1-5), each
+// (Summary · Session · Activities · Network · Devices · Diagnostics, keys 1-6), each
 // section rendered in its own bordered box like the report's cards. w drills
 // the chart into one world full-width; Esc steps back up a level.
 // ---------------------------------------------------------------------------
 
 type TabId =
-  | 'summary'
-  | 'session'
-  | 'activities'
-  | 'network'
-  | 'devices'
-  | 'diagnostics';
+  'summary' | 'session' | 'activities' | 'network' | 'devices' | 'diagnostics';
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'summary', label: 'Summary' },
@@ -148,7 +143,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
 }
 
 const HELP_LINE =
-  'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON';
+  'q quit · 1-6 view · a-z world · l live · p open · r report · j JSON';
 
 export function DashboardApp({
   logfile,
@@ -303,7 +298,7 @@ export function DashboardApp({
         else setStatus('Open a log file first (p)');
         return;
       }
-      if (/^[1-5]$/.test(input)) {
+      if (/^[1-6]$/.test(input)) {
         const next = TABS[Number(input) - 1];
         if (next) {
           setTab(next.id);
@@ -1450,8 +1445,6 @@ export function DashboardApp({
       )}
     </SectionCard>
   );
-
-  const fitSession = fitData?.sessions[0];
 
   const renderFitChart = (label: string, values: number[], color: string) => (
     <Box flexDirection="column">
