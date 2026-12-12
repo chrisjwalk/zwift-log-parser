@@ -9,6 +9,12 @@ import {
 } from './comparison';
 import type { ComparisonSession, ConfigChange } from './comparison';
 import type { Diagnosis, TipSeverity } from './diagnostics';
+import type { AntDevice, ZpDevice } from './device-pairings';
+import type {
+  LatencyTestFailure,
+  NetworkEvents,
+  WorldClockOffset,
+} from './network-events';
 import type {
   FpsStats,
   LogMetadata,
@@ -40,13 +46,34 @@ export type ReportFpsWorld = {
   duration?: string;
 };
 
+export type ReportDeviceEvents = {
+  fetTransferFails: number;
+  antDisconnects: number;
+  ftmsResends: number;
+  ftmsTrainerResets: number;
+  ucsDisconnects: number;
+  unpairAll: number;
+  companionAppAttempts: number;
+};
+
 export type ReportData = {
   logFileName: string;
   version: string;
   generatedAt: string;
   metadata?: LogMetadata;
   devices?: PairedDevice[];
+  zpDevices?: ZpDevice[];
+  antDevices?: AntDevice[];
+  antRxFails?: Array<{
+    channel: number;
+    failures: number;
+    lastEventTime?: string;
+  }>;
+  deviceEvents?: ReportDeviceEvents;
   networkStats?: NetworkStats;
+  networkEvents?: NetworkEvents;
+  worldClockOffsets?: WorldClockOffset[];
+  latencyTestFailures?: LatencyTestFailure[];
   worlds?: ReportWorld[];
   fps?: ReportFpsWorld[];
   diagnosis?: Diagnosis;
@@ -156,6 +183,39 @@ function devicesTable(devices: PairedDevice[]): string {
     )
     .join('\n');
   return `<table><thead><tr><th>Device</th><th>Roles</th></tr></thead><tbody>\n${rows}\n</tbody></table>`;
+}
+
+/** ZP_OVER_IP devices grouped by model, one row per trainer. */
+function zpDevicesTable(devices: ZpDevice[]): string {
+  const byModel = new Map<string, string[]>();
+  for (const device of devices) {
+    const profiles = byModel.get(device.model) ?? [];
+    profiles.push(device.profile);
+    byModel.set(device.model, profiles);
+  }
+  const rows = [...byModel.entries()]
+    .map(
+      ([model, profiles]) =>
+        `<tr><td>${escapeHtml(model)}</td><td>${escapeHtml(profiles.join(', '))}</td></tr>`,
+    )
+    .join('\n');
+  return `<table><thead><tr><th>Device</th><th>Profiles</th></tr></thead><tbody>\n${rows}\n</tbody></table>`;
+}
+
+/** ANT+ channels with their paired device names and rx-failure counts. */
+function antDevicesTable(
+  devices: AntDevice[],
+  antRxFails?: Array<{ channel: number; failures: number }>,
+): string {
+  const rows = devices
+    .map((device) => {
+      const failures =
+        antRxFails?.find((f) => f.channel === device.channel)?.failures ?? 0;
+      const name = device.model ?? String(device.deviceId);
+      return `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(device.profile ?? '—')}</td><td>${device.channel}</td><td>${failures}</td></tr>`;
+    })
+    .join('\n');
+  return `<table><thead><tr><th>Device</th><th>Profile</th><th>Channel</th><th>Rx Failures</th></tr></thead><tbody>\n${rows}\n</tbody></table>`;
 }
 
 function worldsSection(worlds: ReportWorld[]): string {
@@ -363,16 +423,97 @@ export function generateReportHtml(data: ReportData): string {
     );
   }
 
+  const networkRows: string[] = [];
   if (data.networkStats) {
-    const { tcpDisconnects, udpTimeouts } = data.networkStats;
+    networkRows.push(
+      kvRow('TCP Disconnects', String(data.networkStats.tcpDisconnects)),
+      kvRow('UDP Timeouts', String(data.networkStats.udpTimeouts)),
+    );
+  }
+  if (data.networkEvents) {
+    const push = (label: string, value: number): void => {
+      if (value > 0) networkRows.push(kvRow(label, String(value)));
+    };
+    push('UDP Connections', data.networkEvents.udpConnectionAttempts);
+    push('UDP Send Failures', data.networkEvents.ctSFailures);
+    push(
+      'TCP Errors',
+      data.networkEvents.curlErrors + data.networkEvents.znetErrors,
+    );
+    if (data.networkEvents.connectionManagerDisconnects.length > 0) {
+      const worst = Math.max(
+        ...data.networkEvents.connectionManagerDisconnects.map(
+          (d) => d.seconds,
+        ),
+      );
+      networkRows.push(
+        kvRow(
+          'Server Drops',
+          `${data.networkEvents.connectionManagerDisconnects.length} · longest ${worst}s`,
+        ),
+      );
+    }
+  }
+  if (data.latencyTestFailures && data.latencyTestFailures.length > 0) {
+    networkRows.push(
+      kvRow('Latency Test Failures', String(data.latencyTestFailures.length)),
+    );
+  }
+  if (data.worldClockOffsets && data.worldClockOffsets.length > 0) {
+    const worst = Math.max(
+      ...data.worldClockOffsets.map((o) => Math.abs(o.offsetMs)),
+    );
+    networkRows.push(
+      kvRow(
+        'Clock Offset Updates',
+        `${data.worldClockOffsets.length} · worst ${worst}ms`,
+      ),
+    );
+  }
+  if (networkRows.length > 0) {
     sections.push(
-      `<section class="card"><h2>Network</h2><div class="kv-grid">${kvRow('TCP Disconnects', String(tcpDisconnects))}${kvRow('UDP Timeouts', String(udpTimeouts))}</div></section>`,
+      `<section class="card"><h2>Network</h2><div class="kv-grid">${networkRows.join('\n')}</div></section>`,
     );
   }
 
   if (data.devices && data.devices.length > 0) {
     sections.push(
       `<section class="card"><h2>Devices</h2>${devicesTable(data.devices)}</section>`,
+    );
+  }
+
+  const deviceExtraBlocks: string[] = [];
+  if (data.zpDevices && data.zpDevices.length > 0) {
+    deviceExtraBlocks.push(
+      `<h3>Wi-Fi / ethernet (ZP over IP)</h3>${zpDevicesTable(data.zpDevices)}`,
+    );
+  }
+  if (data.antDevices && data.antDevices.length > 0) {
+    deviceExtraBlocks.push(
+      `<h3>ANT+ channels</h3>${antDevicesTable(data.antDevices, data.antRxFails)}`,
+    );
+  }
+  if (data.deviceEvents) {
+    const eventRows: string[] = [];
+    const push = (label: string, value: number): void => {
+      if (value > 0) eventRows.push(kvRow(label, String(value)));
+    };
+    push('FE-C transfer failures', data.deviceEvents.fetTransferFails);
+    push('ANT+ re-pair events', data.deviceEvents.antDisconnects);
+    push('FTMS resends', data.deviceEvents.ftmsResends);
+    push('FTMS trainer resets', data.deviceEvents.ftmsTrainerResets);
+    push('UCS disconnects', data.deviceEvents.ucsDisconnects);
+    push('Unpair-all events', data.deviceEvents.unpairAll);
+    push('Companion app connections', data.deviceEvents.companionAppAttempts);
+    if (eventRows.length > 0) {
+      deviceExtraBlocks.push(
+        `<h3>Trainer / controller events</h3><div class="kv-grid">${eventRows.join('\n')}</div>`,
+      );
+    }
+  }
+  if (deviceExtraBlocks.length > 0) {
+    sections.push(
+      `<section class="card"><h2>Device Details</h2>${deviceExtraBlocks.join('\n')}</section>`,
     );
   }
 

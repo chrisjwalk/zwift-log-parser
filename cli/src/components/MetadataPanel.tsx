@@ -42,7 +42,11 @@ interface MetadataPanelProps {
   networkStats?: NetworkStats;
 }
 
-export function MetadataPanel({ metadata, duration, networkStats }: MetadataPanelProps) {
+export function MetadataPanel({
+  metadata,
+  duration,
+  networkStats,
+}: MetadataPanelProps) {
   return (
     <Box flexDirection="column" marginBottom={1}>
       <Section title="Session Information" color="cyan" />
@@ -60,16 +64,34 @@ export function MetadataPanel({ metadata, duration, networkStats }: MetadataPane
       <MetaRow label="Driver:" value={metadata.gpuDriver} valueColor="yellow" />
       <MetaRow label="CPU:" value={metadata.cpu} valueColor="yellow" />
       <MetaRow label="RAM:" value={metadata.ram} valueColor="yellow" />
-      <MetaRow label="Resolution:" value={metadata.resolution} valueColor="yellow" />
-      <MetaRow label="Shadow Res:" value={metadata.shadowResolution} valueColor="yellow" />
-      <MetaRow label="Graphics:" value={metadata.graphicsProfile} valueColor="yellow" />
+      <MetaRow
+        label="Resolution:"
+        value={metadata.resolution}
+        valueColor="yellow"
+      />
+      <MetaRow
+        label="Shadow Res:"
+        value={metadata.shadowResolution}
+        valueColor="yellow"
+      />
+      <MetaRow
+        label="Graphics:"
+        value={metadata.graphicsProfile}
+        valueColor="yellow"
+      />
+      {metadata.videoCapture && (
+        <MetaRow label="Video Capture:" value="enabled" valueColor="magenta" />
+      )}
 
       {networkStats !== undefined && (
         <Box flexDirection="column">
           <Box marginTop={1}>
             <Section title="Network" color="blue" />
           </Box>
-          <NetworkRow label="TCP Disconnects:" value={networkStats.tcpDisconnects} />
+          <NetworkRow
+            label="TCP Disconnects:"
+            value={networkStats.tcpDisconnects}
+          />
           <NetworkRow label="UDP Timeouts:" value={networkStats.udpTimeouts} />
         </Box>
       )}

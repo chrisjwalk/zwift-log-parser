@@ -99,6 +99,7 @@ describe('detectConfigChanges', () => {
     max: 60,
     p1: 55,
     p95: 60,
+    stdev: 1,
     count: 100,
   });
 

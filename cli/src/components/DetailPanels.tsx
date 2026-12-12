@@ -39,9 +39,19 @@ export function DetailPanels({ options, analysis }: DetailPanelsProps) {
       {analysis.diagnosis && (
         <DiagnosticsPanel diagnosis={analysis.diagnosis} />
       )}
-      {analysis.devices.length > 0 && (
-        <DevicesPanel devices={analysis.devices} />
-      )}
+      <DevicesPanel
+        devices={analysis.devices}
+        zpDevices={analysis.zpDevices}
+        antDevices={analysis.antDevices}
+        antRxFails={analysis.antRxFails}
+        antFetTransferFails={analysis.antFetTransferFails}
+        antDisconnects={analysis.antDisconnects}
+        ftmsResends={analysis.ftmsResends}
+        ftmsTrainerResets={analysis.ftmsTrainerResets}
+        ucsDisconnects={analysis.ucsDisconnects}
+        bleUnpairAll={analysis.bleUnpairAll}
+        companionApp={analysis.companionApp}
+      />
       {options.routes && analysis.worlds.length > 0 && (
         <WorldsPanel worlds={analysis.worlds} />
       )}

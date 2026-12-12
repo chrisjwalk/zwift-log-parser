@@ -127,6 +127,75 @@ describe('generateReportHtml', () => {
     expect(html).toContain('>7<');
   });
 
+  it('renders network events, latency failures, and clock offsets', () => {
+    const html = generateReportHtml({
+      ...baseData,
+      networkStats: { tcpDisconnects: 0, udpTimeouts: 0 },
+      networkEvents: {
+        udpConnectionAttempts: 5,
+        ctSFailures: 2,
+        curlErrors: 1,
+        znetErrors: 1,
+        connectionManagerDisconnects: [
+          { seconds: 12, time: '12:00:00' },
+          { seconds: 3, time: '12:05:00' },
+        ],
+      },
+      latencyTestFailures: [{ time: '12:10:00', min: 1, avg: 2, max: 3, n: 4 }],
+      worldClockOffsets: [
+        { time: '12:00:00', from: '+5ms', to: '-3ms', offsetMs: 3 },
+      ],
+    });
+    expect(html).toContain('UDP Connections');
+    expect(html).toContain('>5<');
+    expect(html).toContain('UDP Send Failures');
+    expect(html).toContain('TCP Errors');
+    expect(html).toContain('>2<');
+    expect(html).toContain('Server Drops');
+    expect(html).toContain('2 · longest 12s');
+    expect(html).toContain('Latency Test Failures');
+    expect(html).toContain('Clock Offset Updates');
+    expect(html).toContain('1 · worst 3ms');
+  });
+
+  it('renders ZP, ANT+, and trainer event details', () => {
+    const html = generateReportHtml({
+      ...baseData,
+      zpDevices: [
+        { profile: 'Cadence', model: 'KICKR CORE 1A2B', deviceId: 1 },
+        { profile: 'Power', model: 'KICKR CORE 1A2B', deviceId: 1 },
+      ],
+      antDevices: [
+        {
+          channel: 1,
+          deviceId: 12345,
+          model: 'KICKR CORE 1A2B',
+          profile: 'Power',
+        },
+      ],
+      antRxFails: [{ channel: 1, failures: 42, lastEventTime: '12:00:00' }],
+      deviceEvents: {
+        fetTransferFails: 1,
+        antDisconnects: 2,
+        ftmsResends: 1,
+        ftmsTrainerResets: 1,
+        ucsDisconnects: 1,
+        unpairAll: 0,
+        companionAppAttempts: 2,
+      },
+    });
+    expect(html).toContain('Device Details');
+    expect(html).toContain('Wi-Fi / ethernet (ZP over IP)');
+    expect(html).toContain('KICKR CORE 1A2B');
+    expect(html).toContain('Cadence, Power');
+    expect(html).toContain('ANT+ channels');
+    expect(html).toContain('>42<');
+    expect(html).toContain('Trainer / controller events');
+    expect(html).toContain('FE-C transfer failures');
+    expect(html).toContain('Companion app connections');
+    expect(html).not.toContain('Unpair-all events');
+  });
+
   it('renders FPS stat tiles and a chart per world', () => {
     const html = generateReportHtml({
       ...baseData,
@@ -139,6 +208,7 @@ describe('generateReportHtml', () => {
             max: 121,
             p1: 64,
             p95: 120,
+            stdev: 1,
             count: 843,
           },
           samples: [64, 100, 120],
