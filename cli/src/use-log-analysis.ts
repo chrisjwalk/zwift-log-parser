@@ -26,7 +26,21 @@ interface LogAnalysisBase {
   /** Per-device BLE disconnect/reconnect counts (sensor flakiness). */
   deviceStats: ReturnType<ZwiftLogParser['parseDeviceConnectionStats']>;
   antRxFails: ReturnType<ZwiftLogParser['parseAntRxFails']>;
+  /** ZP_OVER_IP (Wi-Fi/ethernet) device pairings. */
+  zpDevices: ReturnType<ZwiftLogParser['parseZpDevices']>;
+  /** ANT+ channels with their paired device names where known. */
+  antDevices: ReturnType<ZwiftLogParser['parseAntDevices']>;
+  antFetTransferFails: ReturnType<ZwiftLogParser['parseAntFetTransferFails']>;
+  antDisconnects: ReturnType<ZwiftLogParser['parseAntDisconnects']>;
+  ftmsResends: ReturnType<ZwiftLogParser['parseBleFtmsResends']>;
+  ftmsTrainerResets: ReturnType<ZwiftLogParser['parseBleFtmsTrainerResets']>;
+  ucsDisconnects: ReturnType<ZwiftLogParser['parseBleUcsDisconnects']>;
+  bleUnpairAll: ReturnType<ZwiftLogParser['parseBleUnpairAll']>;
+  companionApp: ReturnType<ZwiftLogParser['parseCompanionAppConnects']>;
   udpMetrics: ReturnType<ZwiftLogParser['parseUdpMetrics']>;
+  networkEvents: ReturnType<ZwiftLogParser['parseNetworkEvents']>;
+  worldClockOffsets: ReturnType<ZwiftLogParser['parseWorldClockOffsets']>;
+  latencyTestFailures: ReturnType<ZwiftLogParser['parseLatencyTestFailures']>;
   launcherStats: ReturnType<ZwiftLogParser['parseLauncherLog']>;
   gameData: ReturnType<ZwiftLogParser['parseGameData']>;
   networkStats: NetworkStats | undefined;
@@ -102,12 +116,29 @@ export function useLogAnalysis(
         devices: [],
         deviceStats: [],
         antRxFails: [],
+        zpDevices: [],
+        antDevices: [],
+        antFetTransferFails: [],
+        antDisconnects: [],
+        ftmsResends: [],
+        ftmsTrainerResets: [],
+        ucsDisconnects: [],
+        bleUnpairAll: [],
+        companionApp: { attempts: 0 },
         udpMetrics: [],
+        networkEvents: {
+          udpConnectionAttempts: 0,
+          ctSFailures: 0,
+          curlErrors: 0,
+          znetErrors: 0,
+          connectionManagerDisconnects: [],
+        },
+        worldClockOffsets: [],
+        latencyTestFailures: [],
         launcherStats: {
           isLauncherLog: false,
           updateChecks: 0,
         },
-        gameData: { rideOnCount: 0 },
         gameData: { rideOnCount: 0 },
         networkStats: undefined,
       };
@@ -120,7 +151,19 @@ export function useLogAnalysis(
       const devices = parser.parseDevices(rawContent);
       const deviceStats = parser.parseDeviceConnectionStats(rawContent);
       const antRxFails = parser.parseAntRxFails(rawContent);
+      const zpDevices = parser.parseZpDevices(rawContent);
+      const antDevices = parser.parseAntDevices(rawContent);
+      const antFetTransferFails = parser.parseAntFetTransferFails(rawContent);
+      const antDisconnects = parser.parseAntDisconnects(rawContent);
+      const ftmsResends = parser.parseBleFtmsResends(rawContent);
+      const ftmsTrainerResets = parser.parseBleFtmsTrainerResets(rawContent);
+      const ucsDisconnects = parser.parseBleUcsDisconnects(rawContent);
+      const bleUnpairAll = parser.parseBleUnpairAll(rawContent);
+      const companionApp = parser.parseCompanionAppConnects(rawContent);
       const udpMetrics = parser.parseUdpMetrics(rawContent);
+      const networkEvents = parser.parseNetworkEvents(rawContent);
+      const worldClockOffsets = parser.parseWorldClockOffsets(rawContent);
+      const latencyTestFailures = parser.parseLatencyTestFailures(rawContent);
       const launcherStats = parser.parseLauncherLog(rawContent);
       const gameData = parser.parseGameData(rawContent);
       const networkStats = parser.parseNetworkStats(rawContent);
@@ -136,6 +179,16 @@ export function useLogAnalysis(
               entries[entries.length - 1].timestamp,
             )
           : undefined;
+      // Wall-clock span of the session — the ANT+ failure-rate denominator.
+      // The FPS sample count would under-report it whenever frame logging
+      // pauses (menus, loading screens).
+      const sessionSeconds =
+        entries.length > 0
+          ? parser.calculateDurationSeconds(
+              entries[0].timestamp,
+              entries[entries.length - 1].timestamp,
+            )
+          : 0;
 
       // Video worlds are Zwift's frame-capped cooldown segments (~62 fps on
       // purpose) — their samples would poison the overall score and stutter
@@ -165,6 +218,14 @@ export function useLogAnalysis(
               ),
               metadata: content.metadata,
               networkStats,
+              antRxFails,
+              sessionSeconds,
+              antDisconnects: antDisconnects.length,
+              antFetTransferFails: antFetTransferFails.length,
+              ftmsResends: ftmsResends.length,
+              ftmsTrainerResets: ftmsTrainerResets.length,
+              latencyTestFailures: latencyTestFailures.length,
+              networkEvents,
             })
           : undefined;
 
@@ -177,7 +238,19 @@ export function useLogAnalysis(
         devices,
         deviceStats,
         antRxFails,
+        zpDevices,
+        antDevices,
+        antFetTransferFails,
+        antDisconnects,
+        ftmsResends,
+        ftmsTrainerResets,
+        ucsDisconnects,
+        bleUnpairAll,
+        companionApp,
         udpMetrics,
+        networkEvents,
+        worldClockOffsets,
+        latencyTestFailures,
         launcherStats,
         gameData,
         networkStats,
@@ -199,12 +272,29 @@ export function useLogAnalysis(
         devices: [],
         deviceStats: [],
         antRxFails: [],
+        zpDevices: [],
+        antDevices: [],
+        antFetTransferFails: [],
+        antDisconnects: [],
+        ftmsResends: [],
+        ftmsTrainerResets: [],
+        ucsDisconnects: [],
+        bleUnpairAll: [],
+        companionApp: { attempts: 0 },
         udpMetrics: [],
+        networkEvents: {
+          udpConnectionAttempts: 0,
+          ctSFailures: 0,
+          curlErrors: 0,
+          znetErrors: 0,
+          connectionManagerDisconnects: [],
+        },
+        worldClockOffsets: [],
+        latencyTestFailures: [],
         launcherStats: {
           isLauncherLog: false,
           updateChecks: 0,
         },
-        gameData: { rideOnCount: 0 },
         gameData: { rideOnCount: 0 },
         networkStats: undefined,
       };

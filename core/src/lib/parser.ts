@@ -1,5 +1,21 @@
 import * as fs from 'fs';
 import { parseGameData } from './game-data';
+import {
+  parseAntDevices,
+  parseAntDisconnects,
+  parseAntFetTransferFails,
+  parseBleFtmsResends,
+  parseBleFtmsTrainerResets,
+  parseBleUcsDisconnects,
+  parseBleUnpairAll,
+  parseCompanionAppConnects,
+  parseZpDevices,
+} from './device-pairings';
+import {
+  parseLatencyTestFailures,
+  parseNetworkEvents,
+  parseWorldClockOffsets,
+} from './network-events';
 
 export type FPSEntry = {
   timestamp: string;
@@ -16,6 +32,8 @@ export type FpsStats = {
   p1: number;
   p95: number;
   count: number;
+  /** Population standard deviation — how much the frame rate varies. */
+  stdev: number;
 };
 
 export type PairedDevice = {
@@ -41,6 +59,9 @@ export type LogMetadata = {
   resolution?: string;
   shadowResolution?: string;
   graphicsProfile?: string;
+  /** In-game video capture was enabled — frame rate is capped while
+   *  recording, so FPS samples are not representative of normal play. */
+  videoCapture?: boolean;
 };
 
 export type RouteSession = {
@@ -142,6 +163,17 @@ export class ZwiftLogParser {
     const profileMatch = content.match(/Using (\w+) graphics profile/);
     if (profileMatch) {
       metadata.graphicsProfile = profileMatch[1].trim();
+    }
+
+    // Video capture — the "VIDEO_CAPTURE : (enabled)" session line. Pure
+    // string scanning; the parenthesized value is required, so the routine
+    // "Video Capture Feature Flag:" lines that every log carries do not
+    // count as recording.
+    const videoLine = content
+      .split('\n')
+      .find((line) => line.toLowerCase().includes('(enabled)'));
+    if (videoLine && videoLine.toLowerCase().includes('video_capture')) {
+      metadata.videoCapture = true;
     }
 
     return metadata;
@@ -464,7 +496,15 @@ export class ZwiftLogParser {
 
   calculateFpsStats(fpsValues: number[]): FpsStats {
     if (fpsValues.length === 0) {
-      return { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
+      return {
+        avg: 0,
+        min: 0,
+        max: 0,
+        p1: 0,
+        p95: 0,
+        count: 0,
+        stdev: 0,
+      };
     }
     const sorted = [...fpsValues].sort((a, b) => a - b);
     const percentile = (p: number) => {
@@ -472,6 +512,9 @@ export class ZwiftLogParser {
       return sorted[idx];
     };
     const avg = fpsValues.reduce((a, b) => a + b, 0) / fpsValues.length;
+    const variance =
+      fpsValues.reduce((sum, value) => sum + (value - avg) ** 2, 0) /
+      fpsValues.length;
     return {
       avg,
       min: sorted[0],
@@ -479,6 +522,7 @@ export class ZwiftLogParser {
       p1: percentile(1),
       p95: percentile(95),
       count: fpsValues.length,
+      stdev: Math.sqrt(variance),
     };
   }
 
@@ -748,6 +792,78 @@ export class ZwiftLogParser {
    */
   parseGameData(content: string): ReturnType<typeof parseGameData> {
     return parseGameData(content);
+  }
+
+  /** ZP_OVER_IP (Wi-Fi/ethernet) device pairings. See device-pairings.ts. */
+  parseZpDevices(content: string): ReturnType<typeof parseZpDevices> {
+    return parseZpDevices(content);
+  }
+
+  /** ANT+ channel pairings with pairing-screen names where the log has them. */
+  parseAntDevices(content: string): ReturnType<typeof parseAntDevices> {
+    return parseAntDevices(content);
+  }
+
+  /** ANT+ FE-C transfer failures (missed resistance changes). */
+  parseAntFetTransferFails(
+    content: string,
+  ): ReturnType<typeof parseAntFetTransferFails> {
+    return parseAntFetTransferFails(content);
+  }
+
+  /** ANT+ re-pairing events ("goto search." / "tx power id"). */
+  parseAntDisconnects(content: string): ReturnType<typeof parseAntDisconnects> {
+    return parseAntDisconnects(content);
+  }
+
+  /** BLE FTMS resends (trainer command retries). */
+  parseBleFtmsResends(content: string): ReturnType<typeof parseBleFtmsResends> {
+    return parseBleFtmsResends(content);
+  }
+
+  /** BLE FTMS trainer resets mid-session. */
+  parseBleFtmsTrainerResets(
+    content: string,
+  ): ReturnType<typeof parseBleFtmsTrainerResets> {
+    return parseBleFtmsTrainerResets(content);
+  }
+
+  /** BLE UCS channel disconnects (controllers, steering). */
+  parseBleUcsDisconnects(
+    content: string,
+  ): ReturnType<typeof parseBleUcsDisconnects> {
+    return parseBleUcsDisconnects(content);
+  }
+
+  /** Global BLE unpair events (every device disconnected at once). */
+  parseBleUnpairAll(content: string): ReturnType<typeof parseBleUnpairAll> {
+    return parseBleUnpairAll(content);
+  }
+
+  /** Companion app connection attempts from the game. */
+  parseCompanionAppConnects(
+    content: string,
+  ): ReturnType<typeof parseCompanionAppConnects> {
+    return parseCompanionAppConnects(content);
+  }
+
+  /** Network connection/error events. See network-events.ts. */
+  parseNetworkEvents(content: string): ReturnType<typeof parseNetworkEvents> {
+    return parseNetworkEvents(content);
+  }
+
+  /** World clock offset updates across the session. */
+  parseWorldClockOffsets(
+    content: string,
+  ): ReturnType<typeof parseWorldClockOffsets> {
+    return parseWorldClockOffsets(content);
+  }
+
+  /** Failed one-leg latency threshold tests. */
+  parseLatencyTestFailures(
+    content: string,
+  ): ReturnType<typeof parseLatencyTestFailures> {
+    return parseLatencyTestFailures(content);
   }
 
   parseLauncherLog(content: string): {

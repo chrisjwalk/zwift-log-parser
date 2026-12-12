@@ -63,21 +63,39 @@ describe('outputs', () => {
           ]),
         ),
       parseDevices: vi.fn().mockReturnValue([]),
+      parseZpDevices: vi.fn().mockReturnValue([]),
+      parseAntDevices: vi.fn().mockReturnValue([]),
+      parseAntRxFails: vi.fn().mockReturnValue([]),
+      parseAntFetTransferFails: vi.fn().mockReturnValue([]),
+      parseAntDisconnects: vi.fn().mockReturnValue([]),
+      parseBleFtmsResends: vi.fn().mockReturnValue([]),
+      parseBleFtmsTrainerResets: vi.fn().mockReturnValue([]),
+      parseBleUcsDisconnects: vi.fn().mockReturnValue([]),
+      parseBleUnpairAll: vi.fn().mockReturnValue([]),
+      parseCompanionAppConnects: vi.fn().mockReturnValue({ attempts: 0 }),
+      parseNetworkEvents: vi.fn().mockReturnValue({
+        udpConnectionAttempts: 0,
+        ctSFailures: 0,
+        curlErrors: 0,
+        znetErrors: 0,
+        connectionManagerDisconnects: [],
+      }),
+      parseWorldClockOffsets: vi.fn().mockReturnValue([]),
+      parseLatencyTestFailures: vi.fn().mockReturnValue([]),
       parseNetworkStats: vi
         .fn()
         .mockReturnValue({ tcpDisconnects: 0, udpTimeouts: 0 }),
       calculateDurationSeconds: vi.fn().mockReturnValue(1800),
       calculateDuration: vi.fn().mockReturnValue('30m 0s'),
-      calculateFpsStats: vi
-        .fn()
-        .mockReturnValue({
-          avg: 60,
-          min: 60,
-          max: 60,
-          p1: 60,
-          p95: 60,
-          count: 1,
-        }),
+      calculateFpsStats: vi.fn().mockReturnValue({
+        avg: 60,
+        min: 60,
+        max: 60,
+        p1: 60,
+        p95: 60,
+        stdev: 1,
+        count: 1,
+      }),
     } as unknown as ZwiftLogParser;
   });
 
@@ -104,7 +122,15 @@ describe('outputs', () => {
       expect(json.worlds).toHaveLength(1);
       expect(json.worlds?.[0]).toMatchObject({ name: 'Watopia' });
       expect(json.fps).toEqual({
-        stats: { avg: 60, min: 60, max: 60, p1: 60, p95: 60, count: 1 },
+        stats: {
+          avg: 60,
+          min: 60,
+          max: 60,
+          p1: 60,
+          p95: 60,
+          count: 1,
+          stdev: 1,
+        },
       });
       expect(json.diagnosis).toBeDefined();
     });
@@ -125,6 +151,86 @@ describe('outputs', () => {
     it('omits devices when the list is empty', () => {
       const json = buildJsonOutput(join(dir, 'Log.txt'), allOptions, parser);
       expect(json.devices).toBeUndefined();
+    });
+
+    it('includes device and network extras when present', () => {
+      (parser.parseZpDevices as ReturnType<typeof vi.fn>).mockReturnValue([
+        { profile: 'Power', model: 'KICKR CORE 1A2B', deviceId: 1 },
+      ]);
+      (parser.parseAntDevices as ReturnType<typeof vi.fn>).mockReturnValue([
+        {
+          channel: 1,
+          deviceId: 12345,
+          model: 'KICKR CORE 1A2B',
+          profile: 'Power',
+        },
+      ]);
+      (parser.parseAntRxFails as ReturnType<typeof vi.fn>).mockReturnValue([
+        { channel: 1, failures: 42, lastEventTime: '12:00:00' },
+      ]);
+      (
+        parser.parseAntFetTransferFails as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:00:00' }]);
+      (parser.parseAntDisconnects as ReturnType<typeof vi.fn>).mockReturnValue([
+        { time: '12:00:00' },
+      ]);
+      (parser.parseBleFtmsResends as ReturnType<typeof vi.fn>).mockReturnValue([
+        { time: '12:00:00' },
+      ]);
+      (
+        parser.parseBleFtmsTrainerResets as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:00:00' }]);
+      (
+        parser.parseBleUcsDisconnects as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:00:00' }]);
+      (parser.parseBleUnpairAll as ReturnType<typeof vi.fn>).mockReturnValue([
+        { time: '12:00:00' },
+      ]);
+      (
+        parser.parseCompanionAppConnects as ReturnType<typeof vi.fn>
+      ).mockReturnValue({ attempts: 2 });
+      (parser.parseNetworkEvents as ReturnType<typeof vi.fn>).mockReturnValue({
+        udpConnectionAttempts: 1,
+        ctSFailures: 1,
+        curlErrors: 1,
+        znetErrors: 0,
+        connectionManagerDisconnects: [{ seconds: 5, time: '12:00:00' }],
+      });
+      (
+        parser.parseWorldClockOffsets as ReturnType<typeof vi.fn>
+      ).mockReturnValue([
+        { time: '12:00:00', from: '+5ms', to: '-3ms', offsetMs: 3 },
+      ]);
+      (
+        parser.parseLatencyTestFailures as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:00:00', min: 1, avg: 2, max: 3, n: 4 }]);
+
+      const json = buildJsonOutput(join(dir, 'Log.txt'), allOptions, parser);
+      expect(json.zpDevices).toHaveLength(1);
+      expect(json.antDevices).toHaveLength(1);
+      expect(json.antRxFails).toHaveLength(1);
+      expect(json.deviceEvents).toEqual({
+        fetTransferFails: 1,
+        antDisconnects: 1,
+        ftmsResends: 1,
+        ftmsTrainerResets: 1,
+        ucsDisconnects: 1,
+        unpairAll: 1,
+        companionAppAttempts: 2,
+      });
+      expect(json.networkEvents).toMatchObject({ udpConnectionAttempts: 1 });
+      expect(json.worldClockOffsets).toHaveLength(1);
+      expect(json.latencyTestFailures).toHaveLength(1);
+    });
+
+    it('omits device extras when none were found', () => {
+      const json = buildJsonOutput(join(dir, 'Log.txt'), allOptions, parser);
+      expect(json.zpDevices).toBeUndefined();
+      expect(json.antDevices).toBeUndefined();
+      expect(json.antRxFails).toBeUndefined();
+      expect(json.deviceEvents).toBeUndefined();
+      expect(json.worldClockOffsets).toBeUndefined();
+      expect(json.latencyTestFailures).toBeUndefined();
     });
   });
 

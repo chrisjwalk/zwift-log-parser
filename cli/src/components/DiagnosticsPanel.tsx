@@ -6,6 +6,7 @@ import { Section } from './Section.js';
 // Status colors paired with icon + label, never color alone
 export const TIP_COLORS: Record<TipSeverity, string> = {
   good: 'green',
+  info: 'cyan',
   warning: 'yellow',
   serious: '#f18a59',
   critical: 'red',

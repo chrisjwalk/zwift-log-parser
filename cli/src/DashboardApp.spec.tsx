@@ -69,7 +69,25 @@ describe('DashboardApp', () => {
       ]),
       parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseAntRxFails: vi.fn().mockReturnValue([]),
+      parseZpDevices: vi.fn().mockReturnValue([]),
+      parseAntDevices: vi.fn().mockReturnValue([]),
+      parseAntFetTransferFails: vi.fn().mockReturnValue([]),
+      parseAntDisconnects: vi.fn().mockReturnValue([]),
+      parseBleFtmsResends: vi.fn().mockReturnValue([]),
+      parseBleFtmsTrainerResets: vi.fn().mockReturnValue([]),
+      parseBleUcsDisconnects: vi.fn().mockReturnValue([]),
+      parseBleUnpairAll: vi.fn().mockReturnValue([]),
+      parseCompanionAppConnects: vi.fn().mockReturnValue({ attempts: 0 }),
       parseUdpMetrics: vi.fn().mockReturnValue([]),
+      parseNetworkEvents: vi.fn().mockReturnValue({
+        udpConnectionAttempts: 0,
+        ctSFailures: 0,
+        curlErrors: 0,
+        znetErrors: 0,
+        connectionManagerDisconnects: [],
+      }),
+      parseWorldClockOffsets: vi.fn().mockReturnValue([]),
+      parseLatencyTestFailures: vi.fn().mockReturnValue([]),
       parseLauncherLog: vi
         .fn()
         .mockReturnValue({ isLauncherLog: false, updateChecks: 0 }),
@@ -84,8 +102,10 @@ describe('DashboardApp', () => {
         p1: 43,
         p95: 65,
         count: 610,
+        stdev: 3,
       }),
       downsampleData: vi.fn().mockImplementation((data: number[]) => data),
+      calculateDurationSeconds: vi.fn().mockReturnValue(1800),
       calculateDuration: vi.fn().mockReturnValue('30m 0s'),
       timeToSeconds: vi.fn().mockImplementation((t: string) => {
         const [h, m, s] = t.split(':').map(Number);
@@ -210,6 +230,7 @@ describe('DashboardApp', () => {
         p1: 30,
         p95: 59,
         count: 610,
+        stdev: 3,
       },
     );
     (mockMethods.parseNetworkStats as ReturnType<typeof vi.fn>).mockReturnValue(
@@ -694,6 +715,7 @@ describe('DashboardApp', () => {
         p1: 0,
         p95: 0,
         count: 0,
+        stdev: 0,
       },
     );
     const { lastFrame } = renderApp();
@@ -830,5 +852,167 @@ describe('DashboardApp', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain('Error:');
     expect(lastFrame()).toContain('File not found');
+  });
+
+  describe('ZP, ANT+ and trainer extras', () => {
+    it('4 shows ZP_OVER_IP devices grouped by model', async () => {
+      (mockMethods.parseZpDevices as ReturnType<typeof vi.fn>).mockReturnValue([
+        { profile: 'Cadence', model: 'KICKR CORE 1A2B', deviceId: 1 },
+        { profile: 'Power', model: 'KICKR CORE 1A2B', deviceId: 1 },
+      ]);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('4');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Wi-Fi / ethernet devices');
+      expect(frame).toContain('KICKR CORE 1A2B');
+      expect(frame).toContain('Cadence, Power');
+    });
+
+    it('4 names ANT+ rx-fail channels from the pairing data', async () => {
+      (mockMethods.parseAntRxFails as ReturnType<typeof vi.fn>).mockReturnValue(
+        [
+          { channel: 1, failures: 42, lastEventTime: '21:55:02' },
+          { channel: 2, failures: 7, lastEventTime: '21:54:55' },
+        ],
+      );
+      (mockMethods.parseAntDevices as ReturnType<typeof vi.fn>).mockReturnValue(
+        [
+          {
+            channel: 1,
+            deviceId: 12345,
+            model: 'KICKR CORE 1A2B',
+            profile: 'Power',
+          },
+        ],
+      );
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('4');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('KICKR CORE 1A2B (Power)');
+      expect(frame).toContain('42 Rx failures');
+      expect(frame).toContain('chan 2');
+    });
+
+    it('4 lists paired ANT+ channels when there are no rx failures', async () => {
+      (mockMethods.parseAntDevices as ReturnType<typeof vi.fn>).mockReturnValue(
+        [
+          {
+            channel: 1,
+            deviceId: 12345,
+            model: 'KICKR CORE 1A2B',
+            profile: 'Power',
+          },
+        ],
+      );
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('4');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('ANT+ channels');
+      expect(frame).toContain('KICKR CORE 1A2B');
+      expect(frame).toContain('chan 1');
+    });
+
+    it('4 shows trainer and controller events', async () => {
+      (
+        mockMethods.parseBleFtmsTrainerResets as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:00:00' }]);
+      (
+        mockMethods.parseBleFtmsResends as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:01:00' }, { time: '12:02:00' }]);
+      (
+        mockMethods.parseAntFetTransferFails as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:03:00' }]);
+      (
+        mockMethods.parseAntDisconnects as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:04:00' }, { time: '12:05:00' }]);
+      (
+        mockMethods.parseBleUcsDisconnects as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:06:00' }]);
+      (
+        mockMethods.parseBleUnpairAll as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:07:00' }]);
+      (
+        mockMethods.parseCompanionAppConnects as ReturnType<typeof vi.fn>
+      ).mockReturnValue({ attempts: 2, lastEventTime: '12:08:00' });
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('4');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Trainer / controller events');
+      expect(frame).toContain('1 FTMS trainer reset');
+      expect(frame).toContain('2 FTMS resends');
+      expect(frame).toContain('1 missed resistance change (ANT+ FE-C)');
+      expect(frame).toContain('2 ANT+ re-pair events');
+      expect(frame).toContain('1 UCS disconnect');
+      expect(frame).toContain('1 unpair-all event');
+      expect(frame).toContain('Companion app connected 2 times');
+    });
+  });
+
+  describe('network extras', () => {
+    it('3 shows connection, error, and latency events', async () => {
+      (
+        mockMethods.parseNetworkEvents as ReturnType<typeof vi.fn>
+      ).mockReturnValue({
+        udpConnectionAttempts: 5,
+        ctSFailures: 2,
+        curlErrors: 1,
+        znetErrors: 2,
+        connectionManagerDisconnects: [
+          { seconds: 12, time: '12:00:00' },
+          { seconds: 3, time: '12:05:00' },
+        ],
+      });
+      (
+        mockMethods.parseLatencyTestFailures as ReturnType<typeof vi.fn>
+      ).mockReturnValue([{ time: '12:10:00', min: 1, avg: 2, max: 3, n: 4 }]);
+      (
+        mockMethods.parseWorldClockOffsets as ReturnType<typeof vi.fn>
+      ).mockReturnValue([
+        { time: '12:00:00', from: '+5ms', to: '-3ms', offsetMs: 3 },
+        { time: '12:01:00', from: '-3ms', to: '+1ms', offsetMs: 1 },
+      ]);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('3');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('UDP Connections:');
+      expect(frame).toContain('5');
+      expect(frame).toContain('UDP Send Failures:');
+      expect(frame).toContain('2');
+      expect(frame).toContain('TCP Errors:');
+      expect(frame).toContain('3');
+      expect(frame).toContain('Server Drops:');
+      expect(frame).toContain('2 · longest 12s');
+      expect(frame).toContain('1 latency threshold test failed');
+      expect(frame).toContain('2 clock offset updates · worst 3ms');
+    });
+
+    it('3 hides the extras when there are none', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('3');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('TCP Disconnects:');
+      expect(frame).not.toContain('UDP Connections:');
+      expect(frame).not.toContain('latency threshold test');
+      expect(frame).not.toContain('clock offset');
+    });
+  });
+
+  it('2 shows the video capture row when recording was enabled', async () => {
+    (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
+      metadata: { ...defaultMetadata, videoCapture: true },
+      fps: fpsEntries,
+      routes: [],
+    });
+    const { stdin, lastFrame } = renderApp();
+    stdin.write('2');
+    await tick();
+    expect(lastFrame()).toContain('Video Capture:');
+    expect(lastFrame()).toContain('enabled');
   });
 });

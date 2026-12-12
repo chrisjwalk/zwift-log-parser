@@ -396,7 +396,7 @@ export function DashboardApp({
   // Placeholder mode never asks the parser for stats — no log, no chart.
   const sessionFps = analysis.content
     ? analysis.performanceFps
-    : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0 };
+    : { avg: 0, min: 0, max: 0, p1: 0, p95: 0, count: 0, stdev: 0 };
   const hasFps = options.fps && sessionFps.count > 0;
 
   const activeWorld =
@@ -433,6 +433,14 @@ export function DashboardApp({
   const hiddenTipCount = allTips.length - visibleTips.length;
   const tipRows = visibleTips.length + (hiddenTipCount > 0 ? 1 : 0);
 
+  // ZP_OVER_IP devices grouped by model (one row per trainer, all profiles).
+  const zpByModel = new Map<string, string[]>();
+  for (const device of analysis.zpDevices) {
+    const profiles = zpByModel.get(device.model) ?? [];
+    profiles.push(device.profile);
+    zpByModel.set(device.model, profiles);
+  }
+
   // The info column gets its own height budget so the dashboard never
   // scrolls: cards render top-down by priority and the rest are omitted
   // when the terminal runs out of room.
@@ -457,7 +465,10 @@ export function DashboardApp({
     { id: 'network', rows: analysis.networkStats ? 5 : 0 },
     {
       id: 'devices',
-      rows: analysis.devices.length > 0 ? analysis.devices.length + 3 : 0,
+      rows:
+        analysis.devices.length > 0 || zpByModel.size > 0
+          ? analysis.devices.length + zpByModel.size + 3
+          : 0,
     },
     {
       id: 'worlds',
@@ -685,6 +696,13 @@ export function DashboardApp({
               </Text>
             );
           })}
+          {zpByModel.size > 0 &&
+            [...zpByModel.entries()].map(([model, profiles]) => (
+              <Text key={model}>
+                {'  '}
+                {model} <Text dimColor>{profiles.join(', ')}</Text>
+              </Text>
+            ))}
         </SectionCard>
       )}
       {shownInfoCards.has('worlds') &&
@@ -741,6 +759,9 @@ export function DashboardApp({
       <FieldRow label="Resolution:" value={metadata?.resolution} />
       <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
       <FieldRow label="Graphics:" value={metadata?.graphicsProfile} />
+      {metadata?.videoCapture && (
+        <FieldRow label="Video Capture:" value="enabled" />
+      )}
     </SectionCard>
   );
 
@@ -754,6 +775,21 @@ export function DashboardApp({
     (sum, entry) => sum + entry.rxError + entry.txError,
     0,
   );
+
+  const worstClockOffset =
+    analysis.worldClockOffsets.length > 0
+      ? Math.max(...analysis.worldClockOffsets.map((o) => Math.abs(o.offsetMs)))
+      : 0;
+  const worstServerDrop =
+    analysis.networkEvents.connectionManagerDisconnects.length > 0
+      ? Math.max(
+          ...analysis.networkEvents.connectionManagerDisconnects.map(
+            (d) => d.seconds,
+          ),
+        )
+      : 0;
+  const tcpLayerErrors =
+    analysis.networkEvents.curlErrors + analysis.networkEvents.znetErrors;
 
   const networkCard = (
     <SectionCard title="Network">
@@ -770,6 +806,44 @@ export function DashboardApp({
         </>
       ) : (
         <Text dimColor>No network data.</Text>
+      )}
+      {analysis.networkEvents.udpConnectionAttempts > 0 && (
+        <FieldRow
+          label="UDP Connections:"
+          value={String(analysis.networkEvents.udpConnectionAttempts)}
+        />
+      )}
+      {analysis.networkEvents.ctSFailures > 0 && (
+        <FieldRow
+          label="UDP Send Failures:"
+          value={String(analysis.networkEvents.ctSFailures)}
+        />
+      )}
+      {tcpLayerErrors > 0 && (
+        <FieldRow label="TCP Errors:" value={String(tcpLayerErrors)} />
+      )}
+      {analysis.networkEvents.connectionManagerDisconnects.length > 0 && (
+        <FieldRow
+          label="Server Drops:"
+          value={`${analysis.networkEvents.connectionManagerDisconnects.length} · longest ${worstServerDrop}s`}
+        />
+      )}
+      {analysis.latencyTestFailures.length > 0 && (
+        <Text marginTop={1}>
+          {'  '}
+          <Text color={TIP_COLORS.serious}>
+            ⚠ {analysis.latencyTestFailures.length} latency threshold test
+            {analysis.latencyTestFailures.length === 1 ? '' : 's'} failed
+          </Text>
+        </Text>
+      )}
+      {analysis.worldClockOffsets.length > 0 && (
+        <Text dimColor marginTop={1}>
+          {'  '}
+          {analysis.worldClockOffsets.length} clock offset update
+          {analysis.worldClockOffsets.length === 1 ? '' : 's'} · worst{' '}
+          {worstClockOffset}ms
+        </Text>
       )}
       {udpSeries.length > 3 && (
         <Box flexDirection="column" marginTop={1}>
@@ -813,6 +887,21 @@ export function DashboardApp({
     };
   };
 
+  const antNameOf = (channel: number): string | undefined => {
+    const device = analysis.antDevices.find((d) => d.channel === channel);
+    if (!device) return undefined;
+    const name = device.model ?? String(device.deviceId);
+    return device.profile ? `${name} (${device.profile})` : name;
+  };
+
+  const trainerEvents =
+    analysis.ftmsResends.length +
+    analysis.ftmsTrainerResets.length +
+    analysis.ucsDisconnects.length +
+    analysis.bleUnpairAll.length +
+    analysis.antDisconnects.length +
+    analysis.antFetTransferFails.length;
+
   const devicesCard = (
     <SectionCard title="Devices">
       {analysis.devices.length > 0 ? (
@@ -831,6 +920,19 @@ export function DashboardApp({
       ) : (
         <Text dimColor>No devices paired in this session.</Text>
       )}
+      {zpByModel.size > 0 && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold dimColor>
+            Wi-Fi / ethernet devices
+          </Text>
+          {[...zpByModel.entries()].map(([model, profiles]) => (
+            <Text key={model}>
+              {'  '}
+              {model} <Text dimColor>{profiles.join(', ')}</Text>
+            </Text>
+          ))}
+        </Box>
+      )}
       {analysis.antRxFails.length > 0 && (
         <Box flexDirection="column" marginTop={1}>
           <Text bold dimColor>
@@ -838,9 +940,11 @@ export function DashboardApp({
           </Text>
           {analysis.antRxFails.map((entry) => {
             const serious = entry.failures >= 100;
+            const name = antNameOf(entry.channel);
             return (
               <Text key={entry.channel}>
-                {'  '}chan {entry.channel}{' '}
+                {'  '}
+                {name ?? `chan ${entry.channel}`}{' '}
                 <Text color={serious ? TIP_COLORS.serious : TIP_COLORS.warning}>
                   {serious ? '⚠⚠' : '⚠'} {entry.failures} Rx failures · last{' '}
                   {entry.lastEventTime ?? '?'}
@@ -849,6 +953,86 @@ export function DashboardApp({
             );
           })}
         </Box>
+      )}
+      {analysis.antDevices.length > 0 && analysis.antRxFails.length === 0 && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold dimColor>
+            ANT+ channels
+          </Text>
+          {analysis.antDevices.map((device) => (
+            <Text key={device.channel}>
+              {'  '}
+              {device.model ?? device.deviceId}{' '}
+              <Text dimColor>chan {device.channel}</Text>
+            </Text>
+          ))}
+        </Box>
+      )}
+      {trainerEvents > 0 && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold dimColor>
+            Trainer / controller events
+          </Text>
+          {analysis.ftmsTrainerResets.length > 0 && (
+            <Text>
+              {'  '}
+              <Text color={TIP_COLORS.serious}>
+                ⚠⚠ {analysis.ftmsTrainerResets.length} FTMS trainer reset
+                {analysis.ftmsTrainerResets.length === 1 ? '' : 's'}
+              </Text>
+            </Text>
+          )}
+          {analysis.ftmsResends.length > 0 && (
+            <Text>
+              {'  '}
+              <Text color={TIP_COLORS.warning}>
+                ⚠ {analysis.ftmsResends.length} FTMS resend
+                {analysis.ftmsResends.length === 1 ? '' : 's'}
+              </Text>
+            </Text>
+          )}
+          {analysis.antFetTransferFails.length > 0 && (
+            <Text>
+              {'  '}
+              <Text color={TIP_COLORS.warning}>
+                ⚠ {analysis.antFetTransferFails.length} missed resistance change
+                {analysis.antFetTransferFails.length === 1 ? '' : 's'} (ANT+
+                FE-C)
+              </Text>
+            </Text>
+          )}
+          {analysis.antDisconnects.length > 0 && (
+            <Text>
+              {'  '}
+              <Text color={TIP_COLORS.warning}>
+                ⚠ {analysis.antDisconnects.length} ANT+ re-pair event
+                {analysis.antDisconnects.length === 1 ? '' : 's'}
+              </Text>
+            </Text>
+          )}
+          {analysis.ucsDisconnects.length > 0 && (
+            <Text>
+              {'  '}
+              {analysis.ucsDisconnects.length} UCS disconnect
+              {analysis.ucsDisconnects.length === 1 ? '' : 's'}
+            </Text>
+          )}
+          {analysis.bleUnpairAll.length > 0 && (
+            <Text>
+              {'  '}
+              {analysis.bleUnpairAll.length} unpair-all event
+              {analysis.bleUnpairAll.length === 1 ? '' : 's'}
+            </Text>
+          )}
+        </Box>
+      )}
+      {analysis.companionApp.attempts > 0 && (
+        <Text dimColor marginTop={1}>
+          {'  '}
+          Companion app connected {analysis.companionApp.attempts} time
+          {analysis.companionApp.attempts === 1 ? '' : 's'} · last{' '}
+          {analysis.companionApp.lastEventTime ?? '?'}
+        </Text>
       )}
     </SectionCard>
   );

@@ -34,7 +34,25 @@ describe('App', () => {
       parseDevices: vi.fn().mockReturnValue([]),
       parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseAntRxFails: vi.fn().mockReturnValue([]),
+      parseZpDevices: vi.fn().mockReturnValue([]),
+      parseAntDevices: vi.fn().mockReturnValue([]),
+      parseAntFetTransferFails: vi.fn().mockReturnValue([]),
+      parseAntDisconnects: vi.fn().mockReturnValue([]),
+      parseBleFtmsResends: vi.fn().mockReturnValue([]),
+      parseBleFtmsTrainerResets: vi.fn().mockReturnValue([]),
+      parseBleUcsDisconnects: vi.fn().mockReturnValue([]),
+      parseBleUnpairAll: vi.fn().mockReturnValue([]),
+      parseCompanionAppConnects: vi.fn().mockReturnValue({ attempts: 0 }),
       parseUdpMetrics: vi.fn().mockReturnValue([]),
+      parseNetworkEvents: vi.fn().mockReturnValue({
+        udpConnectionAttempts: 0,
+        ctSFailures: 0,
+        curlErrors: 0,
+        znetErrors: 0,
+        connectionManagerDisconnects: [],
+      }),
+      parseWorldClockOffsets: vi.fn().mockReturnValue([]),
+      parseLatencyTestFailures: vi.fn().mockReturnValue([]),
       parseLauncherLog: vi
         .fn()
         .mockReturnValue({ isLauncherLog: false, updateChecks: 0 }),
@@ -49,8 +67,10 @@ describe('App', () => {
         p1: 55,
         p95: 65,
         count: 10,
+        stdev: 2,
       }),
       downsampleData: vi.fn().mockImplementation((data: number[]) => data),
+      calculateDurationSeconds: vi.fn().mockReturnValue(1800),
       calculateDuration: vi.fn().mockReturnValue('30m 0s'),
       timeToSeconds: vi.fn().mockImplementation((t: string) => {
         const [h, m, s] = t.split(':').map(Number);
