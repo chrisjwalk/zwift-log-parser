@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.7.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.6.0...zwift-log-parser-v0.7.0) (2026-12-12)
+
+
+### Features
+
+* add a Diagnostics tab with the full tip list ([#100](https://github.com/chrisjwalk/zwift-log-parser/issues/100)) ([cfde0eb](https://github.com/chrisjwalk/zwift-log-parser/commit/cfde0ebf6c616ac7d7537f2e3fab174f623ae220)), closes [#99](https://github.com/chrisjwalk/zwift-log-parser/issues/99)
+* adopt missing Log.txt extractions from open-source Zwiftalizer ([#98](https://github.com/chrisjwalk/zwift-log-parser/issues/98)) ([bf07e53](https://github.com/chrisjwalk/zwift-log-parser/commit/bf07e53906e4060e528640b005eb154b7577a47a))
+* detect ANT+ consecutive-fail runs and dying-battery patterns ([#106](https://github.com/chrisjwalk/zwift-log-parser/issues/106)) ([b6c1ab2](https://github.com/chrisjwalk/zwift-log-parser/commit/b6c1ab21aaa7763d490221cf3651ee9539733683)), closes [#105](https://github.com/chrisjwalk/zwift-log-parser/issues/105)
+* game card — equipment, group events, training plans, ride-ons ([#94](https://github.com/chrisjwalk/zwift-log-parser/issues/94)) ([5170979](https://github.com/chrisjwalk/zwift-log-parser/commit/51709795266857d6f3331357e39e6eaf744effb7))
+* port more Zwiftalizer diagnostic rules onto existing data ([#102](https://github.com/chrisjwalk/zwift-log-parser/issues/102)) ([0dd1fe0](https://github.com/chrisjwalk/zwift-log-parser/commit/0dd1fe018bf9ca6e5b1eedbb86840d7cb0a9e495))
+
+
+### Bug Fixes
+
+* world naming, route selection, and BLE disconnect classification ([#104](https://github.com/chrisjwalk/zwift-log-parser/issues/104)) ([f5eacca](https://github.com/chrisjwalk/zwift-log-parser/commit/f5eaccaa82ba58311c6cf1bd67783673ff533ba9)), closes [#103](https://github.com/chrisjwalk/zwift-log-parser/issues/103)
+
 ## [0.6.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.5.0...zwift-log-parser-v0.6.0) (2026-12-05)
 
 
