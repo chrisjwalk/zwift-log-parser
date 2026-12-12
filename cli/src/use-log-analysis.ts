@@ -131,6 +131,7 @@ export function useLogAnalysis(
           ctSFailures: 0,
           curlErrors: 0,
           znetErrors: 0,
+          tcpTimeouts: 0,
           connectionManagerDisconnects: [],
         },
         worldClockOffsets: [],
@@ -223,6 +224,20 @@ export function useLogAnalysis(
               antDisconnects: antDisconnects.length,
               antFetTransferFails: antFetTransferFails.length,
               ftmsResends: ftmsResends.length,
+              devices,
+              deviceStats,
+              udpMetrics,
+              powerSensorPaired:
+                devices.some((d) =>
+                  d.roles.some(
+                    (r) =>
+                      r.toLowerCase().includes('power') ||
+                      r.toLowerCase().includes('controllable'),
+                  ),
+                ) ||
+                antDevices.some((a) =>
+                  (a.profile ?? '').toLowerCase().includes('power'),
+                ),
               ftmsTrainerResets: ftmsTrainerResets.length,
               latencyTestFailures: latencyTestFailures.length,
               networkEvents,
@@ -287,6 +302,7 @@ export function useLogAnalysis(
           ctSFailures: 0,
           curlErrors: 0,
           znetErrors: 0,
+          tcpTimeouts: 0,
           connectionManagerDisconnects: [],
         },
         worldClockOffsets: [],

@@ -31,10 +31,21 @@ export function buildJsonOutput(
   const ucsDisconnects = parser.parseBleUcsDisconnects(rawContent);
   const bleUnpairAll = parser.parseBleUnpairAll(rawContent);
   const companionApp = parser.parseCompanionAppConnects(rawContent);
+  const deviceStats = parser.parseDeviceConnectionStats(rawContent);
+  const udpMetrics = parser.parseUdpMetrics(rawContent);
   const networkEvents = parser.parseNetworkEvents(rawContent);
   const worldClockOffsets = parser.parseWorldClockOffsets(rawContent);
   const latencyTestFailures = parser.parseLatencyTestFailures(rawContent);
   const networkStats = parser.parseNetworkStats(rawContent);
+  const powerSensorPaired =
+    devices.some((d) =>
+      d.roles.some(
+        (r) =>
+          r.toLowerCase().includes('power') ||
+          r.toLowerCase().includes('controllable'),
+      ),
+    ) ||
+    antDevices.some((a) => (a.profile ?? '').toLowerCase().includes('power'));
 
   const deviceEvents = {
     fetTransferFails: antFetTransferFails.length,
@@ -94,6 +105,10 @@ export function buildJsonOutput(
     ftmsTrainerResets: ftmsTrainerResets.length,
     latencyTestFailures: latencyTestFailures.length,
     networkEvents,
+    devices,
+    deviceStats,
+    udpMetrics,
+    powerSensorPaired,
   });
 
   return {
@@ -151,10 +166,21 @@ export function buildSingleReportHtml(
   const ucsDisconnects = parser.parseBleUcsDisconnects(rawContent);
   const bleUnpairAll = parser.parseBleUnpairAll(rawContent);
   const companionApp = parser.parseCompanionAppConnects(rawContent);
+  const deviceStats = parser.parseDeviceConnectionStats(rawContent);
+  const udpMetrics = parser.parseUdpMetrics(rawContent);
   const networkEvents = parser.parseNetworkEvents(rawContent);
   const worldClockOffsets = parser.parseWorldClockOffsets(rawContent);
   const latencyTestFailures = parser.parseLatencyTestFailures(rawContent);
   const networkStats = parser.parseNetworkStats(rawContent);
+  const powerSensorPaired =
+    devices.some((d) =>
+      d.roles.some(
+        (r) =>
+          r.toLowerCase().includes('power') ||
+          r.toLowerCase().includes('controllable'),
+      ),
+    ) ||
+    antDevices.some((a) => (a.profile ?? '').toLowerCase().includes('power'));
   const fpsByWorld = parser.parseFpsPerWorld(rawContent);
 
   const reportWorlds = worlds.map((world) => ({
@@ -194,6 +220,10 @@ export function buildSingleReportHtml(
     ftmsTrainerResets: ftmsTrainerResets.length,
     latencyTestFailures: latencyTestFailures.length,
     networkEvents,
+    devices,
+    deviceStats,
+    udpMetrics,
+    powerSensorPaired,
   });
 
   return generateReportHtml({

@@ -15,6 +15,8 @@ export type NetworkEvents = {
   curlErrors: number;
   /** "[znet] unsuccessful network call" lines — Zwift service call errors. */
   znetErrors: number;
+  /** "TCP connection timed out" lines — server requests that never returned. */
+  tcpTimeouts: number;
   /** ConnectionManager drops, with how long the server link was down. */
   connectionManagerDisconnects: Array<{ seconds: number; time?: string }>;
   /** Timestamp of the latest network event of any kind. */
@@ -56,6 +58,7 @@ export function parseNetworkEvents(content: string): NetworkEvents {
     ctSFailures: 0,
     curlErrors: 0,
     znetErrors: 0,
+    tcpTimeouts: 0,
     connectionManagerDisconnects: [],
     lastEventTime: undefined,
   };
@@ -82,6 +85,10 @@ export function parseNetworkEvents(content: string): NetworkEvents {
       lower.includes('unsuccessful network call')
     ) {
       events.znetErrors += 1;
+      matched = true;
+    }
+    if (lower.includes('tcp connection timed out')) {
+      events.tcpTimeouts += 1;
       matched = true;
     }
 

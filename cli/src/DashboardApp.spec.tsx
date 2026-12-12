@@ -84,6 +84,7 @@ describe('DashboardApp', () => {
         ctSFailures: 0,
         curlErrors: 0,
         znetErrors: 0,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [],
       }),
       parseWorldClockOffsets: vi.fn().mockReturnValue([]),
