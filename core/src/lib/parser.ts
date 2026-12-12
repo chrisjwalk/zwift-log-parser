@@ -16,6 +16,16 @@ import {
   parseNetworkEvents,
   parseWorldClockOffsets,
 } from './network-events';
+import { worldNameById } from './worlds';
+
+// A "Setting Route:" change that lasted less than this was not ridden —
+// Zwift logs the next ride's route in the last second before a world loads,
+// and can set the route more than once in the first seconds of a ride.
+const MIN_ROUTE_SECONDS = 10;
+
+// A BLE disconnect within this many seconds after an UnpairAllPairedDevices
+// event is the rider unpairing their devices, not a fault.
+const DELIBERATE_UNPAIR_WINDOW_SECONDS = 5 * 60;
 
 export type FPSEntry = {
   timestamp: string;
@@ -263,7 +273,9 @@ export class ZwiftLogParser {
       saveActivities.push({ index: match.index, worldName: match[1].trim() });
     }
 
-    // Map world IDs to names by finding the closest SaveActivity after each world load
+    // Map world IDs to names by finding the closest SaveActivity after each
+    // world load; world IDs the correlation misses fall back to the static
+    // world table.
     for (const worldLoad of worldLoads) {
       const nextSaveActivity = saveActivities.find(
         (sa) => sa.index > worldLoad.index,
@@ -277,6 +289,10 @@ export class ZwiftLogParser {
             : nextSaveActivity.worldName;
         worldIdMap.set(worldLoad.worldId, worldName);
       }
+      if (!worldIdMap.has(worldLoad.worldId)) {
+        const staticName = worldNameById(worldLoad.worldId);
+        if (staticName) worldIdMap.set(worldLoad.worldId, staticName);
+      }
     }
 
     // Track which world is active at each point by parsing world loads in order
@@ -288,23 +304,32 @@ export class ZwiftLogParser {
       worldIdChanges.push({ index: match.index, worldId: currentWorldId });
     }
 
-    // Helper to find which world is active at a given index
+    // Helper to find which world is active at a given index. Before the
+    // first world load (the activity start line can precede it by a second),
+    // fall back to the first loaded world.
     const getWorldAtIndex = (index: number): string => {
       for (let i = worldIdChanges.length - 1; i >= 0; i--) {
         if (worldIdChanges[i].index <= index) {
           return worldIdMap.get(worldIdChanges[i].worldId) || 'Unknown';
         }
       }
+      if (worldIdChanges.length > 0) {
+        return worldIdMap.get(worldIdChanges[0].worldId) || 'Unknown';
+      }
       return 'Unknown';
     };
 
-    // Find activity sessions using event starts and event finishes
+    // Find activity sessions using event starts and event finishes. Zwift
+    // writes both "Starting Ride." and "Starting Free Ride." for the same
+    // ride start — dedupe same-second pairs so one ride is one session.
     const activityRegex =
       /^\[([\d:]+)\][^\n]*Starting (?:Group Event|Free Ride|Ride)\.[^\n]*/gm;
     const activities: Array<{ time: string; index: number; endTime?: string }> =
       [];
 
     while ((match = activityRegex.exec(content)) !== null) {
+      const previous = activities[activities.length - 1];
+      if (previous && previous.time === match[1]) continue;
       activities.push({ time: match[1], index: match.index });
     }
 
@@ -317,6 +342,7 @@ export class ZwiftLogParser {
 
     // Extract route names for each activity session
     const sessions: RouteSession[] = [];
+    let previousSectionLastRoute: string | undefined;
 
     for (let i = 0; i < activities.length; i++) {
       const actStart = activities[i].index;
@@ -327,21 +353,94 @@ export class ZwiftLogParser {
       // Check if this is a group event
       const isGroupEvent = activitySection.includes('Starting Group Event');
 
-      // Find the main route for this activity (last route change or name from event)
-      const routeMatches = Array.from(
-        activitySection.matchAll(/Setting Route:\s+(.+?)(?:\n|$)/g),
-      );
-      const eventNameMatch = activitySection.match(
-        /Player received a paddock slot.*?"([^"]+)" group event/,
-      );
-
-      let routeName = 'Unknown';
-      if (routeMatches.length > 0) {
-        // Use the last route change in this activity
-        routeName = routeMatches[routeMatches.length - 1][1].trim();
-      } else if (eventNameMatch) {
-        routeName = eventNameMatch[1].trim();
+      // Find the end time
+      let endTime: string | undefined;
+      if (isGroupEvent) {
+        // For group events, use the event finish time if available
+        const eventFinish = eventFinishes.find((ef, idx) => {
+          // Check if this finish comes after the activity start
+          return (
+            ef.index > actStart &&
+            (idx === eventFinishes.length - 1 ||
+              eventFinishes[idx + 1].index > actEnd)
+          );
+        });
+        if (eventFinish) {
+          endTime = eventFinish.time;
+        } else if (i + 1 < activities.length) {
+          // Use the timestamp from the next activity
+          endTime = activities[i + 1].time;
+        }
+      } else {
+        // For free rides, use next activity start or last FPS entry
+        if (i + 1 < activities.length) {
+          // Use the timestamp from the next activity
+          endTime = activities[i + 1].time;
+        } else {
+          // Use last FPS entry for the last activity
+          const lastFpsMatch = content.match(/\[([\d:]+)\] FPS [\d.]+/gm);
+          if (lastFpsMatch) {
+            const lastTime =
+              lastFpsMatch[lastFpsMatch.length - 1].match(/\[([\d:]+)\]/);
+            if (lastTime) {
+              endTime = lastTime[1];
+            }
+          }
+        }
       }
+
+      // Route changes in this section, without consecutive repeats of the
+      // same route. Zwift logs the NEXT ride's route in the last second
+      // before a world loads, so a change that never lasts is not a ridden
+      // route.
+      const routeChanges: Array<{ time: string; name: string }> = [];
+      for (const line of activitySection.split('\n')) {
+        const markerAt = line.indexOf('Setting Route:');
+        if (markerAt === -1) continue;
+        const name = line.slice(markerAt + 'Setting Route:'.length).trim();
+        if (!name) continue;
+        let time = '';
+        if (line[0] === '[') {
+          const timeEnd = line.indexOf(']', 1);
+          if (timeEnd > 0) time = line.slice(1, timeEnd);
+        }
+        const prev = routeChanges[routeChanges.length - 1];
+        if (prev && prev.name === name) continue;
+        routeChanges.push({ time, name });
+      }
+
+      // Keep the routes that actually lasted — a route set for less than
+      // MIN_ROUTE_SECONDS is the next ride's route or a first-second re-set,
+      // not this activity's.
+      const keptRoutes: string[] = [];
+      for (let r = 0; r < routeChanges.length; r++) {
+        const change = routeChanges[r];
+        const until = routeChanges[r + 1]?.time ?? endTime;
+        if (!change.time || !until) {
+          // No timestamps to measure against — assume it lasted.
+          keptRoutes.push(change.name);
+          continue;
+        }
+        const duration = this.calculateDurationSeconds(change.time, until);
+        if (duration >= MIN_ROUTE_SECONDS) keptRoutes.push(change.name);
+      }
+
+      // The activity's route is the last one that lasted. Older logs set the
+      // route once, before the world loads, so an activity that sets none
+      // falls back to the previous activity's last route.
+      let routeName: string;
+      if (keptRoutes.length > 0) {
+        routeName = keptRoutes[keptRoutes.length - 1];
+      } else if (previousSectionLastRoute) {
+        routeName = previousSectionLastRoute;
+      } else {
+        const eventNameMatch = activitySection.match(
+          /Player received a paddock slot.*?"([^"]+)" group event/,
+        );
+        routeName = eventNameMatch ? eventNameMatch[1].trim() : 'Unknown';
+      }
+      const lastChange = routeChanges[routeChanges.length - 1];
+      if (lastChange) previousSectionLastRoute = lastChange.name;
 
       // Find the LAST route stats in this activity section
       const allStatsMatches = Array.from(
@@ -354,6 +453,7 @@ export class ZwiftLogParser {
         name: routeName,
         world: getWorldAtIndex(actStart),
         startTime: activities[i].time,
+        endTime,
       };
 
       if (allStatsMatches.length > 0) {
@@ -361,41 +461,6 @@ export class ZwiftLogParser {
         const lastStatsMatch = allStatsMatches[allStatsMatches.length - 1];
         session.distanceCm = parseFloat(lastStatsMatch[1]);
         session.elevationCm = parseFloat(lastStatsMatch[2]);
-      }
-
-      // Find the end time
-      if (isGroupEvent) {
-        // For group events, use the event finish time if available
-        const eventFinish = eventFinishes.find((ef, idx) => {
-          // Check if this finish comes after the activity start
-          return (
-            ef.index > actStart &&
-            (idx === eventFinishes.length - 1 ||
-              eventFinishes[idx + 1].index > actEnd)
-          );
-        });
-        if (eventFinish) {
-          session.endTime = eventFinish.time;
-        } else if (i + 1 < activities.length) {
-          // Use the timestamp from the next activity
-          session.endTime = activities[i + 1].time;
-        }
-      } else {
-        // For free rides, use next activity start or last FPS entry
-        if (i + 1 < activities.length) {
-          // Use the timestamp from the next activity
-          session.endTime = activities[i + 1].time;
-        } else {
-          // Use last FPS entry for the last activity
-          const lastFpsMatch = content.match(/\[([\d:]+)\] FPS [\d.]+/gm);
-          if (lastFpsMatch) {
-            const lastTime =
-              lastFpsMatch[lastFpsMatch.length - 1].match(/\[([\d:]+)\]/);
-            if (lastTime) {
-              session.endTime = lastTime[1];
-            }
-          }
-        }
       }
 
       sessions.push(session);
@@ -559,6 +624,10 @@ export class ZwiftLogParser {
           worldLoad.worldId,
           inIdx >= 0 ? next.worldName.slice(inIdx + 4).trim() : next.worldName,
         );
+      }
+      if (!worldIdMap.has(worldLoad.worldId)) {
+        const staticName = worldNameById(worldLoad.worldId);
+        if (staticName) worldIdMap.set(worldLoad.worldId, staticName);
       }
     }
 
@@ -918,12 +987,58 @@ export class ZwiftLogParser {
     name: string;
     disconnects: number;
     reconnects: number;
+    /** Disconnects NOT explained by a rider-initiated unpair. */
+    errorDisconnects: number;
+    /** Disconnects that follow an UnpairAllPairedDevices event — deliberate. */
+    deliberateDisconnects: number;
     lastEventTime?: string;
   }> {
     const devices = new Map<
       string,
-      { disconnects: number; reconnects: number; lastEventTime?: string }
+      {
+        disconnects: number;
+        reconnects: number;
+        errorDisconnects: number;
+        deliberateDisconnects: number;
+        lastEventTime?: string;
+      }
     >();
+
+    // "HH:MM:SS" → seconds of day, so the deliberate window survives the
+    // session crossing midnight. Unparseable timestamps are never deliberate.
+    const toSeconds = (time: string): number | undefined => {
+      const parts = time.split(':').map(Number);
+      if (parts.length !== 3 || parts.some((p) => !Number.isInteger(p))) {
+        return undefined;
+      }
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    };
+    const timeOf = (line: string): string | undefined => {
+      if (line[0] !== '[') return undefined;
+      const timeEnd = line.indexOf(']', 1);
+      return timeEnd > 0 ? line.slice(1, timeEnd) : undefined;
+    };
+
+    // A disconnect within five minutes after an unpair-all event is the
+    // rider unpairing their devices, not a fault.
+    const unpairSeconds: number[] = [];
+    for (const line of content.split('\n')) {
+      if (!line.toLowerCase().includes('unpairallpaireddevices')) continue;
+      const time = timeOf(line);
+      if (time === undefined) continue;
+      const seconds = toSeconds(time);
+      if (seconds !== undefined) unpairSeconds.push(seconds);
+    }
+    const isDeliberate = (time: string | undefined): boolean => {
+      if (time === undefined || unpairSeconds.length === 0) return false;
+      const seconds = toSeconds(time);
+      if (seconds === undefined) return false;
+      return unpairSeconds.some(
+        (unpair) =>
+          (seconds - unpair + 86400) % 86400 <=
+          DELIBERATE_UNPAIR_WINDOW_SECONDS,
+      );
+    };
 
     const scan = (
       line: string,
@@ -939,12 +1054,19 @@ export class ZwiftLogParser {
         nameStart === -1 ? after : after.slice(nameStart + 2)
       ).trim();
       if (!name) return;
-      const entry = devices.get(name) ?? { disconnects: 0, reconnects: 0 };
+      const entry = devices.get(name) ?? {
+        disconnects: 0,
+        reconnects: 0,
+        errorDisconnects: 0,
+        deliberateDisconnects: 0,
+      };
+      const time = timeOf(line);
       entry[event] += 1;
-      if (line[0] === '[') {
-        const timeEnd = line.indexOf(']', 1);
-        if (timeEnd > 0) entry.lastEventTime = line.slice(1, timeEnd);
+      if (event === 'disconnects') {
+        if (isDeliberate(time)) entry.deliberateDisconnects += 1;
+        else entry.errorDisconnects += 1;
       }
+      if (time !== undefined) entry.lastEventTime = time;
       devices.set(name, entry);
     };
 

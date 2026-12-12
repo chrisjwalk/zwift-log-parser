@@ -51,8 +51,13 @@ export type DiagnosisInput = {
   networkEvents?: NetworkEvents;
   /** Paired BLE devices with their sensor roles (per-role dropout tips). */
   devices?: Array<{ name: string; roles: string[] }>;
-  /** Per-device BLE disconnect counts. */
-  deviceStats?: Array<{ name: string; disconnects: number }>;
+  /** Per-device BLE disconnect counts; role tips fire on error
+   *  disconnects only — deliberate unpairs are the rider's doing. */
+  deviceStats?: Array<{
+    name: string;
+    disconnects: number;
+    errorDisconnects: number;
+  }>;
   /** Per-minute UDP traffic metrics (packet errors and rates). */
   udpMetrics?: Array<{ stcRx: number; rxError: number; txError: number }>;
   /** A power sensor (ANT+ or BLE) was paired — ANT+ global re-pairing
@@ -391,15 +396,18 @@ function buildTips(input: DiagnosisInput, score: number): Tip[] {
     });
   }
 
-  // Per-device BLE dropouts, escalated by what the sensor does
+  // Per-device BLE dropouts, escalated by what the sensor does. Only error
+  // disconnects count — a disconnect right after an unpair-all event is the
+  // rider deliberately unpairing, not a fault.
   for (const stat of input.deviceStats ?? []) {
-    if (stat.disconnects <= 0) continue;
+    const errorDisconnects = stat.errorDisconnects ?? stat.disconnects;
+    if (errorDisconnects <= 0) continue;
     const roles = (
       (input.devices ?? []).find((d) => d.name === stat.name)?.roles ?? []
     )
       .map((r) => r.toLowerCase())
       .join(' ');
-    const times = stat.disconnects === 1 ? 'once' : `${stat.disconnects} times`;
+    const times = errorDisconnects === 1 ? 'once' : `${errorDisconnects} times`;
     if (roles.includes('power') || roles.includes('controllable')) {
       tips.push({
         severity: 'critical',

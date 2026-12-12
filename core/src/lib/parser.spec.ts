@@ -3,6 +3,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
 import { ZwiftLogParser } from './parser';
+import { worldNameById } from './worlds';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const FIXTURE_LOG = join(__dirname, '__fixtures__/Log.txt');
@@ -543,9 +544,50 @@ describe('ZwiftLogParser', () => {
           name: 'Zwift Click C865',
           disconnects: 2,
           reconnects: 2,
+          errorDisconnects: 2,
+          deliberateDisconnects: 0,
           lastEventTime: '21:55:02',
         },
       ]);
+    });
+
+    it('classifies disconnects after an unpair-all event as deliberate', () => {
+      const content = [
+        '[10:00:00] [BLE] UnpairAllPairedDevices',
+        '[10:01:00] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 1 ] KICKR',
+        '[10:10:00] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 1 ] KICKR',
+      ].join('\n');
+      const result = parser.parseDeviceConnectionStats(content);
+      expect(result).toEqual([
+        {
+          name: 'KICKR',
+          disconnects: 2,
+          reconnects: 0,
+          errorDisconnects: 1,
+          deliberateDisconnects: 1,
+          lastEventTime: '10:10:00',
+        },
+      ]);
+    });
+
+    it('treats the deliberate window across midnight', () => {
+      const content = [
+        '[23:59:00] [BLE] UnpairAllPairedDevices',
+        '[00:01:00] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 1 ] KICKR',
+      ].join('\n');
+      const result = parser.parseDeviceConnectionStats(content);
+      expect(result[0].deliberateDisconnects).toBe(1);
+      expect(result[0].errorDisconnects).toBe(0);
+    });
+
+    it('counts disconnects outside the window as errors', () => {
+      const content = [
+        '[10:00:00] [BLE] UnpairAllPairedDevices',
+        '[10:06:00] [BLE] Sending DEVICE - BLE DISCONNECT ERROR [ UUID: 1 ] KICKR',
+      ].join('\n');
+      const result = parser.parseDeviceConnectionStats(content);
+      expect(result[0].deliberateDisconnects).toBe(0);
+      expect(result[0].errorDisconnects).toBe(1);
     });
 
     it('pairs the duplicate status lines into a single count', () => {
@@ -651,6 +693,89 @@ describe('ZwiftLogParser', () => {
   });
 
   // The device/network extras are implemented in device-pairings.ts and
+  describe('parseRouteSessions route selection', () => {
+    const activity = (time: string, kind = 'Free Ride') =>
+      `[${time}] Starting ${kind}.\n`;
+
+    it('drops a route set in the last seconds before the next activity', () => {
+      const content = [
+        '[10:00:00] GameLoadLevel: Creating New Activity {worldId: 1}',
+        activity('10:00:00'),
+        '[10:00:05] Setting Route: Figure 8',
+        '[10:29:55] Setting Route: Tempus Fugit', // next ride's route
+        activity('10:30:00'),
+        '[10:30:10] Setting Route: Tempus Fugit',
+      ].join('\n');
+      const sessions = parser.parseRouteSessions(content);
+      expect(sessions[0].name).toBe('Figure 8');
+      expect(sessions[1].name).toBe('Tempus Fugit');
+    });
+
+    it('dedupes consecutive repeats of the same route', () => {
+      const content = [
+        '[10:00:00] GameLoadLevel: Creating New Activity {worldId: 1}',
+        activity('10:00:00'),
+        '[10:00:05] Setting Route: Figure 8',
+        '[10:00:06] Setting Route: Figure 8',
+      ].join('\n');
+      const sessions = parser.parseRouteSessions(content);
+      expect(sessions[0].name).toBe('Figure 8');
+    });
+
+    it('falls back to the previous activity route when none is set', () => {
+      const content = [
+        '[10:00:00] GameLoadLevel: Creating New Activity {worldId: 1}',
+        activity('10:00:00'),
+        '[10:00:05] Setting Route: Figure 8',
+        '[10:30:00] GameLoadLevel: Creating New Activity {worldId: 1}',
+        activity('10:30:00'),
+      ].join('\n');
+      const sessions = parser.parseRouteSessions(content);
+      expect(sessions[0].name).toBe('Figure 8');
+      expect(sessions[1].name).toBe('Figure 8');
+    });
+
+    it('names worlds from the static table when the correlation misses', () => {
+      const content = [
+        '[10:00:00] GameLoadLevel: Creating New Activity {worldId: 3}',
+        activity('10:00:00'),
+        '[10:00:05] Setting Route: Greatest London Loop',
+      ].join('\n');
+      const sessions = parser.parseRouteSessions(content);
+      expect(sessions[0].world).toBe('London');
+    });
+
+    it('dedupes the Ride/Free Ride start pair into one session', () => {
+      const content = [
+        '[10:00:00] GameLoadLevel: Creating New Activity {worldId: 1}',
+        '[10:00:00] INFO LEVEL: [GameState] Starting Ride.',
+        '[10:00:00] INFO LEVEL: [GameState] Starting Free Ride.',
+        '[10:00:05] Setting Route: Figure 8',
+      ].join('\n');
+      const sessions = parser.parseRouteSessions(content);
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].name).toBe('Figure 8');
+    });
+
+    it('names the first activity from its world load a second later', () => {
+      const content = [
+        '[10:00:00] INFO LEVEL: [GameState] Starting Free Ride.',
+        '[10:00:01] GameLoadLevel: Creating New Activity {worldId: 1}',
+        '[10:00:05] Setting Route: Figure 8',
+      ].join('\n');
+      const sessions = parser.parseRouteSessions(content);
+      expect(sessions[0].world).toBe('Watopia');
+    });
+  });
+
+  describe('worldNameById', () => {
+    it('maps known world IDs and returns undefined for unknown ones', () => {
+      expect(worldNameById(1)).toBe('Watopia');
+      expect(worldNameById(13)).toBe('Scotland');
+      expect(worldNameById(999)).toBeUndefined();
+    });
+  });
+
   // network-events.ts (covered by their own specs); these smoke tests keep
   // the ZwiftLogParser delegates covered.
   describe('device and network delegates', () => {
