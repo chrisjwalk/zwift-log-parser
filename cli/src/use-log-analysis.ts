@@ -152,6 +152,7 @@ export function useLogAnalysis(
       const devices = parser.parseDevices(rawContent);
       const deviceStats = parser.parseDeviceConnectionStats(rawContent);
       const antRxFails = parser.parseAntRxFails(rawContent);
+      const antRxFailRuns = parser.parseAntRxFailRuns(rawContent);
       const zpDevices = parser.parseZpDevices(rawContent);
       const antDevices = parser.parseAntDevices(rawContent);
       const antFetTransferFails = parser.parseAntFetTransferFails(rawContent);
@@ -220,8 +221,12 @@ export function useLogAnalysis(
               metadata: content.metadata,
               networkStats,
               antRxFails,
+              antRxFailRuns,
               sessionSeconds,
               antDisconnects: antDisconnects.length,
+              antDisconnectTimes: antDisconnects
+                .map((event) => event.time)
+                .filter((time): time is string => time !== undefined),
               antFetTransferFails: antFetTransferFails.length,
               ftmsResends: ftmsResends.length,
               devices,
