@@ -1,8 +1,15 @@
-import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Box, Text, useInput } from 'ink';
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Box, Text, useInput, useStdout } from 'ink';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as asciichart from 'asciichart';
+import { enableMouseReporting, parseMousePress } from './mouse.js';
 import {
   ZwiftLogParser,
   diagnoseSession,
@@ -163,6 +170,21 @@ export function DashboardApp({
   );
 
   const [revision, setRevision] = useState(0);
+
+  // Nav hit-test targets, held in a ref so the input handler can read them
+  // even when input arrives while React is mid-render (a click during a
+  // live-mode re-parse) — render-scoped consts would still be in the
+  // temporal dead zone then. Starts empty; the render body fills it in.
+  const navTargetsRef = useRef<{
+    row: number;
+    tabs: Array<{ id: TabId; start: number; end: number }>;
+    worlds: Array<{ worldIndex: number; start: number; end: number }>;
+  }>({ row: -1, tabs: [], worlds: [] });
+
+  // Session list for the arrow/enter handling — same temporal-dead-zone
+  // safety: newestSessions is declared after useInput, so the handler reads
+  // it through this ref.
+  const sessionsRef = useRef<Array<{ path?: string; logFileName: string }>>([]);
   const [liveInfo, setLiveInfo] = useState<string | null>(null);
 
   // Live mode: poll the log for size/mtime changes and re-parse in place.
@@ -202,6 +224,10 @@ export function DashboardApp({
     parserFactory,
     revision,
   );
+  // Hoisted above useInput: the input handler references it, and input can
+  // arrive while later render-scoped consts are still in the temporal dead
+  // zone (a click during a live-mode re-render).
+  const worlds = options.fps ? [...analysis.worldFpsMap.entries()] : [];
   // Live terminal size — subscribe to the real stdout's resize events so
   // the layout follows window resizes immediately.
   const [liveSize, setLiveSize] = useState(() => ({
@@ -222,6 +248,18 @@ export function DashboardApp({
     };
   }, []);
 
+  // Terminal mouse reporting — clicks arrive as SGR sequences in useInput.
+  // Guarded on isTTY so piped output never carries escape codes.
+  const { stdout } = useStdout();
+  useEffect(
+    () =>
+      enableMouseReporting(
+        (chunk) => stdout.write(chunk),
+        stdout.isTTY === true,
+      ),
+    [stdout],
+  );
+
   useInput(
     (input, key) => {
       // key.meta guard: Alt+q arrives as ESC+q — without it, alt-combos would
@@ -229,10 +267,50 @@ export function DashboardApp({
       // can inject stray ESC bytes during the raw-mode handshake, which must
       // not kill the dashboard.
       if (key.meta) return;
+      // Mouse clicks on the nav strip: tabs and world chips. Targets live
+      // in a ref (see navTargetsRef) — input can arrive mid-render, when
+      // render-scoped consts are still in the temporal dead zone.
+      const mousePress = parseMousePress(input);
+      const navTargets = navTargetsRef.current;
+      if (mousePress && mousePress.button === 0) {
+        // The drilled chart title row: below the nav strip sit the hero
+        // tiles (4 rows: two borders + values + labels) and the chart box
+        // border — the title lands six rows down. Clicking it returns to
+        // the whole session.
+        if (
+          worldIndex >= 0 &&
+          mousePress.y === navTargets.row + 6 &&
+          mousePress.x >= 2
+        ) {
+          setWorldIndex(-1);
+          return;
+        }
+        if (mousePress.y === navTargets.row) {
+          for (const span of navTargets.tabs) {
+            if (mousePress.x >= span.start && mousePress.x < span.end) {
+              setTab(span.id);
+              setWorldIndex(-1);
+              return;
+            }
+          }
+          for (const chip of navTargets.worlds) {
+            if (mousePress.x >= chip.start && mousePress.x < chip.end) {
+              setTab('summary');
+              // Clicking the drilled world's chip again toggles back out.
+              setWorldIndex(
+                chip.worldIndex === worldIndex ? -1 : chip.worldIndex,
+              );
+              return;
+            }
+          }
+          return;
+        }
+      }
       if (input === 'q') {
         onExit();
         return;
       }
+      const newestSessions = sessionsRef.current;
       if (tab === 'summary' && newestSessions.length > 0) {
         if (key.upArrow) {
           setSessionIndex((i) => Math.max(0, i - 1));
@@ -339,6 +417,7 @@ export function DashboardApp({
     () => [...sessions].reverse().slice(0, 5),
     [sessions],
   );
+  sessionsRef.current = newestSessions;
 
   const sessionsCard = (
     <SectionCard title="Sessions">
@@ -392,7 +471,6 @@ export function DashboardApp({
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
-  const worlds = options.fps ? [...analysis.worldFpsMap.entries()] : [];
 
   // Placeholder mode never asks the parser for stats — no log, no chart.
   const sessionFps = analysis.content
@@ -504,6 +582,7 @@ export function DashboardApp({
         <Box marginTop={1}>
           <LogPicker
             startDir={pickerStartDir}
+            mouseTopRow={3}
             recentLogs={loadRecentLogs(recentLogsPath)}
             onPick={(picked) => {
               setFile(picked);
@@ -568,6 +647,77 @@ export function DashboardApp({
     </Box>
   );
 
+  // Mouse hit-testing for the nav strip. The header text sits above the nav
+  // strip and wraps at the terminal width, so the nav row is the header's
+  // wrapped line count (word-wrap estimate; on odd widths a click may miss
+  // the row and fall through harmlessly).
+  const headerText =
+    `🚴 Zwift Log Parser v${version}` +
+    (file ? ` · ${file} · ${metadata?.logTime ?? ''}` : '') +
+    (watching ? ' ● live' : '') +
+    (watching && liveInfo ? ` · ${liveInfo}` : '');
+  const headerLines = (() => {
+    let lines = 0;
+    let used = 0;
+    for (const word of headerText.split(' ')) {
+      const needed = used === 0 ? word.length : used + 1 + word.length;
+      if (needed > termWidth) {
+        lines += 1;
+        used = word.length;
+      } else {
+        used = needed;
+      }
+    }
+    return Math.max(1, lines + (used > 0 ? 1 : 0));
+  })();
+  const navRow = headerLines;
+
+  const navTabSpans: Array<{ id: TabId; start: number; end: number }> = [];
+  {
+    // The root Box has paddingX 1, so the nav strip starts one column in.
+    let offset = 1;
+    TABS.forEach((entry, i) => {
+      const label = `${i + 1}. ${entry.label}`;
+      if (i > 0) offset += 2;
+      navTabSpans.push({
+        id: entry.id,
+        start: offset,
+        end: offset + label.length,
+      });
+      offset += label.length;
+    });
+  }
+  const tabsWidth = navTabSpans[navTabSpans.length - 1].end;
+  const navWorldSpans: Array<{
+    worldIndex: number;
+    start: number;
+    end: number;
+  }> = [];
+  if (worlds.length > 1) {
+    let offset = tabsWidth + 3 + 'Worlds  '.length;
+    navWorldSpans.push({
+      worldIndex: -1,
+      start: offset,
+      end: offset + 'a All'.length,
+    });
+    offset += 'a All'.length;
+    worlds.forEach(([worldName], i) => {
+      offset += 2;
+      const chip = `${String.fromCharCode(97 + i + 1)} ${worldName}`;
+      navWorldSpans.push({
+        worldIndex: i,
+        start: offset,
+        end: offset + chip.length,
+      });
+      offset += chip.length;
+    });
+  }
+  navTargetsRef.current = {
+    row: navRow,
+    tabs: navTabSpans,
+    worlds: navWorldSpans,
+  };
+
   const renderChartSection = (chartHeight: number) => (
     <Box
       flexDirection="column"
@@ -579,6 +729,7 @@ export function DashboardApp({
     >
       <Text bold color={activeWorld ? 'magenta' : 'blue'}>
         {activeWorld ? `📍 ${activeWorld[0]}` : 'FPS — whole session'}
+        {activeWorld && <Text dimColor> (click to return)</Text>}
       </Text>
       {hasFps ? (
         <>
