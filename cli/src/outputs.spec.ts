@@ -66,6 +66,8 @@ describe('outputs', () => {
       parseZpDevices: vi.fn().mockReturnValue([]),
       parseAntDevices: vi.fn().mockReturnValue([]),
       parseAntRxFails: vi.fn().mockReturnValue([]),
+      parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
+      parseUdpMetrics: vi.fn().mockReturnValue([]),
       parseAntFetTransferFails: vi.fn().mockReturnValue([]),
       parseAntDisconnects: vi.fn().mockReturnValue([]),
       parseBleFtmsResends: vi.fn().mockReturnValue([]),
@@ -78,6 +80,7 @@ describe('outputs', () => {
         ctSFailures: 0,
         curlErrors: 0,
         znetErrors: 0,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [],
       }),
       parseWorldClockOffsets: vi.fn().mockReturnValue([]),
@@ -194,6 +197,7 @@ describe('outputs', () => {
         ctSFailures: 1,
         curlErrors: 1,
         znetErrors: 0,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [{ seconds: 5, time: '12:00:00' }],
       });
       (

@@ -57,12 +57,25 @@ describe('parseNetworkEvents', () => {
     expect(events.udpConnectionAttempts).toBe(1);
   });
 
+  it('counts TCP connection timeouts', () => {
+    const events = parseNetworkEvents(
+      [
+        '[12:00:01] [WARN] TCP connection timed out',
+        '[12:00:02] [WARN] TCP connection timed out again',
+        '[12:00:03] [WARN] UDP connection timeout',
+      ].join('\n'),
+    );
+    expect(events.tcpTimeouts).toBe(2);
+    expect(events.lastEventTime).toBe('12:00:02');
+  });
+
   it('returns zeroed stats for empty or unrelated content', () => {
     expect(parseNetworkEvents('')).toEqual({
       udpConnectionAttempts: 0,
       ctSFailures: 0,
       curlErrors: 0,
       znetErrors: 0,
+      tcpTimeouts: 0,
       connectionManagerDisconnects: [],
       lastEventTime: undefined,
     });

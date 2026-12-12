@@ -1,6 +1,14 @@
 import type { FpsStats, LogMetadata, NetworkStats } from './parser';
 import type { NetworkEvents } from './network-events';
 
+// ---------------------------------------------------------------------------
+// Diagnostic rule thresholds are adapted from the Zwiftalizer diagnostics
+// catalog: docs/DIAGNOSTICS.txt, Copyright © 2015–2026 Mike Hanney,
+// licensed CC BY-SA 4.0. Threshold numbers are facts; all tip text here is
+// newly written for this project. (The Zwiftalizer code itself is AGPL-3.0
+// and was not used — see PR #98.)
+// ---------------------------------------------------------------------------
+
 // Status palette (fixed, never themed — dark surface, all clear 3:1):
 //   good #0aac23 · warning #fbb315 · serious #f18a59 · critical #dc3c3d
 // Status colors always ship with an icon + label, never color alone.
@@ -41,10 +49,35 @@ export type DiagnosisInput = {
   latencyTestFailures?: number;
   /** Network connection/error events across the session. */
   networkEvents?: NetworkEvents;
+  /** Paired BLE devices with their sensor roles (per-role dropout tips). */
+  devices?: Array<{ name: string; roles: string[] }>;
+  /** Per-device BLE disconnect counts. */
+  deviceStats?: Array<{ name: string; disconnects: number }>;
+  /** Per-minute UDP traffic metrics (packet errors and rates). */
+  udpMetrics?: Array<{ stcRx: number; rxError: number; txError: number }>;
+  /** A power sensor (ANT+ or BLE) was paired — ANT+ global re-pairing
+   *  events guarantee power dropouts when one is. */
+  powerSensorPaired?: boolean;
 };
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/** "3840x2160" → 2160; anything unparseable → undefined. */
+function resolutionHeight(resolution: string | undefined): number | undefined {
+  if (!resolution) return undefined;
+  const xAt = resolution.toLowerCase().indexOf('x');
+  if (xAt === -1) return undefined;
+  const height = parseInt(resolution.slice(xAt + 1).trim(), 10);
+  return Number.isInteger(height) && height > 0 ? height : undefined;
+}
+
+/** "32GB" / "16 GB" → 32 / 16; anything unparseable → undefined. */
+function ramGb(ram: string | undefined): number | undefined {
+  if (!ram) return undefined;
+  const value = parseInt(ram.trim(), 10);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 export function diagnoseSession(input: DiagnosisInput): Diagnosis | undefined {
@@ -96,8 +129,40 @@ export function diagnoseSession(input: DiagnosisInput): Diagnosis | undefined {
 function buildTips(input: DiagnosisInput, score: number): Tip[] {
   const { fps, metadata, networkStats, networkEvents } = input;
   if (!fps) return [];
-  const { avg, p1 } = fps;
+  const { avg, p1, min, stdev } = fps;
   const tips: Tip[] = [];
+  const height = resolutionHeight(metadata?.resolution);
+  const profile = (metadata?.graphicsProfile ?? '').toLowerCase();
+
+  // Frame rate first — critical lows before stutter detail
+  if (avg < 30 || min < 15) {
+    tips.push({
+      severity: 'critical',
+      icon: '🆘',
+      text: `Frame rate is critically low — average ${avg.toFixed(0)} fps with dips to ${min} fps; check GPU thermals, the driver, and background load.`,
+    });
+  } else if (avg < 45) {
+    tips.push({
+      severity: 'warning',
+      icon: '🐌',
+      text: `Average FPS is ${avg.toFixed(0)} — below Zwift's smooth range; try lowering the graphics profile or resolution.`,
+    });
+  }
+
+  const ram = ramGb(metadata?.ram);
+  if (ram !== undefined && ram < 4) {
+    tips.push({
+      severity: 'critical',
+      icon: '🧠',
+      text: `Only ${metadata?.ram} of RAM — below Zwift's minimum; expect stutters and crashes.`,
+    });
+  } else if (ram !== undefined && ram < 8) {
+    tips.push({
+      severity: 'warning',
+      icon: '🧠',
+      text: `${metadata?.ram} of RAM is tight for Zwift — close other apps while riding.`,
+    });
+  }
 
   // Stutter is the most visible symptom — most severe first
   if (p1 < 30) {
@@ -122,31 +187,70 @@ function buildTips(input: DiagnosisInput, score: number): Tip[] {
     });
   }
 
-  if ((networkStats?.udpTimeouts ?? 0) > 2) {
-    tips.push({
-      severity: 'serious',
-      icon: '🌐',
-      text: `${networkStats?.udpTimeouts} UDP timeouts — heavy Wi-Fi interference; switch to Ethernet if possible.`,
-    });
-  } else if ((networkStats?.udpTimeouts ?? 0) > 0) {
+  // A steady 14–31 fps average is a cap, not a struggling GPU
+  if (stdev < 3 && avg >= 14 && avg <= 31) {
     tips.push({
       severity: 'warning',
-      icon: '🌐',
-      text: `${networkStats?.udpTimeouts} UDP timeout${networkStats?.udpTimeouts === 1 ? '' : 's'} — prefer Ethernet over Wi-Fi for Zwift's UDP traffic.`,
+      icon: '🔋',
+      text: `FPS holds steady at ${avg.toFixed(0)} with almost no variation — a 30 fps cap may be on (battery saver, power profile, or a display setting).`,
     });
   }
 
-  if ((networkStats?.tcpDisconnects ?? 0) >= 3) {
+  if (avg > 60 && stdev > 15) {
+    tips.push({
+      severity: 'info',
+      icon: '🌀',
+      text: `FPS averages ${avg.toFixed(0)} but swings wildly (σ ${stdev.toFixed(0)}) — an uncapped frame rate can cause screen tearing.`,
+    });
+  }
+
+  if (height === 2160 && avg >= 30 && avg <= 45 && stdev < 5) {
+    tips.push({
+      severity: 'warning',
+      icon: '🖥️',
+      text: `FPS is locked near ${avg.toFixed(0)} on a 4K display — check the display's refresh rate setting.`,
+    });
+  }
+
+  const udpTimeouts = networkStats?.udpTimeouts ?? 0;
+  if (udpTimeouts >= 10) {
+    tips.push({
+      severity: 'critical',
+      icon: '🌐',
+      text: `${udpTimeouts} UDP timeouts — the real-time data link kept dropping; switch to Ethernet or move the router.`,
+    });
+  } else if (udpTimeouts > 2) {
+    tips.push({
+      severity: 'serious',
+      icon: '🌐',
+      text: `${udpTimeouts} UDP timeouts — heavy Wi-Fi interference; switch to Ethernet if possible.`,
+    });
+  } else if (udpTimeouts > 0) {
+    tips.push({
+      severity: 'warning',
+      icon: '🌐',
+      text: `${udpTimeouts} UDP timeout${udpTimeouts === 1 ? '' : 's'} — prefer Ethernet over Wi-Fi for Zwift's UDP traffic.`,
+    });
+  }
+
+  const tcpDisconnects = networkStats?.tcpDisconnects ?? 0;
+  if (tcpDisconnects >= 5) {
+    tips.push({
+      severity: 'critical',
+      icon: '🔌',
+      text: `${tcpDisconnects} TCP disconnects — the server link is badly unstable; check the router and ISP.`,
+    });
+  } else if (tcpDisconnects >= 3) {
     tips.push({
       severity: 'serious',
       icon: '🔌',
-      text: `${networkStats?.tcpDisconnects} TCP disconnects — check router/ISP stability.`,
+      text: `${tcpDisconnects} TCP disconnects — check router/ISP stability.`,
     });
-  } else if ((networkStats?.tcpDisconnects ?? 0) > 0) {
+  } else if (tcpDisconnects > 0) {
     tips.push({
       severity: 'warning',
       icon: '🔌',
-      text: `${networkStats?.tcpDisconnects} TCP disconnect${networkStats?.tcpDisconnects === 1 ? '' : 's'} — the connection is dropping occasionally.`,
+      text: `${tcpDisconnects} TCP disconnect${tcpDisconnects === 1 ? '' : 's'} — the connection is dropping occasionally.`,
     });
   }
 
@@ -200,6 +304,43 @@ function buildTips(input: DiagnosisInput, score: number): Tip[] {
       });
     }
   }
+  if ((networkEvents?.tcpTimeouts ?? 0) >= 3) {
+    tips.push({
+      severity: 'warning',
+      icon: '⏱️',
+      text: `${networkEvents?.tcpTimeouts} TCP connection timeouts — requests to the server never returned; check the router/ISP.`,
+    });
+  }
+
+  // Per-minute UDP traffic — corrupted packets and low server feed rate
+  const udpMetrics = input.udpMetrics ?? [];
+  const rxErrorIntervals = udpMetrics.filter((m) => m.rxError > 0).length;
+  if (rxErrorIntervals > 0) {
+    tips.push({
+      severity: 'warning',
+      icon: '📡',
+      text: `UDP packets arrived corrupted in ${rxErrorIntervals} minute${rxErrorIntervals === 1 ? '' : 's'} — Wi-Fi interference or a weak signal.`,
+    });
+  }
+  const txErrorIntervals = udpMetrics.filter((m) => m.txError > 0).length;
+  if (txErrorIntervals > 0) {
+    tips.push({
+      severity: 'warning',
+      icon: '📤',
+      text: `UDP sends failed in ${txErrorIntervals} minute${txErrorIntervals === 1 ? '' : 's'} — check the connection and router.`,
+    });
+  }
+  if (udpMetrics.length > 3) {
+    const avgStc =
+      udpMetrics.reduce((sum, m) => sum + m.stcRx, 0) / udpMetrics.length;
+    if (avgStc < 150) {
+      tips.push({
+        severity: 'warning',
+        icon: '🐢',
+        text: `Server-to-client packets averaged ${avgStc.toFixed(0)}/min — below the healthy range; the world may feel laggy.`,
+      });
+    }
+  }
 
   // Sensor and trainer connectivity — ANT+ failure rate uses the ~4 Hz
   // message rate against the active session length.
@@ -221,18 +362,63 @@ function buildTips(input: DiagnosisInput, score: number): Tip[] {
       });
     }
   }
-  if ((input.antDisconnects ?? 0) >= 3) {
+  // ANT+ global re-pairing disconnects every paired device at once, so a
+  // paired power sensor makes each event a near-certain power dropout.
+  const antDisconnectCount = input.antDisconnects ?? 0;
+  if ((input.powerSensorPaired ?? false) && antDisconnectCount >= 3) {
+    tips.push({
+      severity: 'critical',
+      icon: '⚡',
+      text: `${antDisconnectCount} ANT+ global re-pairing events with a power sensor paired — power dropouts are almost certain during each re-pair; move the Wi-Fi router to channels 1–5 or switch the power sensor to Bluetooth.`,
+    });
+  } else if ((input.powerSensorPaired ?? false) && antDisconnectCount > 0) {
     tips.push({
       severity: 'serious',
-      icon: '🔋',
-      text: `${input.antDisconnects} ANT+ re-pairing events — the sensor connection dropped repeatedly; check the battery and the dongle's USB placement.`,
+      icon: '⚡',
+      text: `An ANT+ global re-pairing event with a power sensor paired — every paired ANT+ device disconnected at once; check interference.`,
     });
-  } else if ((input.antDisconnects ?? 0) > 0) {
+  } else if (!(input.powerSensorPaired ?? false) && antDisconnectCount >= 2) {
+    tips.push({
+      severity: 'warning',
+      icon: '🔋',
+      text: `${antDisconnectCount} ANT+ re-pairing events — a sensor dropped repeatedly; check the battery and the dongle's USB placement.`,
+    });
+  } else if (!(input.powerSensorPaired ?? false) && antDisconnectCount > 0) {
     tips.push({
       severity: 'warning',
       icon: '🔋',
       text: `An ANT+ sensor re-paired mid-session — check the dongle and sensor battery.`,
     });
+  }
+
+  // Per-device BLE dropouts, escalated by what the sensor does
+  for (const stat of input.deviceStats ?? []) {
+    if (stat.disconnects <= 0) continue;
+    const roles = (
+      (input.devices ?? []).find((d) => d.name === stat.name)?.roles ?? []
+    )
+      .map((r) => r.toLowerCase())
+      .join(' ');
+    const times = stat.disconnects === 1 ? 'once' : `${stat.disconnects} times`;
+    if (roles.includes('power') || roles.includes('controllable')) {
+      tips.push({
+        severity: 'critical',
+        icon: '⚡',
+        text: `The power device ${stat.name} dropped ${times} — power data has gaps; check Bluetooth reception and its firmware.`,
+      });
+    } else if (roles.includes('heart') || roles.includes('hr')) {
+      tips.push({
+        severity: 'warning',
+        icon: '❤️',
+        text: `The heart rate monitor ${stat.name} dropped ${times} — check the strap contacts and battery.`,
+      });
+    } else if (roles.includes('cadence')) {
+      tips.push({
+        severity: 'info',
+        icon: '🚴',
+        text: `The cadence sensor ${stat.name} dropped ${times} — often redundant with the power meter's cadence.`,
+      });
+    }
   }
   if ((input.antFetTransferFails ?? 0) >= 30) {
     tips.push({
@@ -252,6 +438,25 @@ function buildTips(input: DiagnosisInput, score: number): Tip[] {
       severity: 'warning',
       icon: '🔄',
       text: `${input.ftmsResends} FTMS resend${input.ftmsResends === 1 ? '' : 's'} — Bluetooth trainer commands were retried; check reception.`,
+    });
+  }
+
+  // Resolution/profile mismatches — these are about wasted GPU, not FPS
+  if (
+    height === 2160 &&
+    (profile.includes('basic') || profile.includes('medium'))
+  ) {
+    tips.push({
+      severity: 'warning',
+      icon: '🖥️',
+      text: `4K on the ${metadata?.graphicsProfile} profile wastes the GPU — lower the resolution or raise the profile.`,
+    });
+  }
+  if (profile === 'ultra' && height !== undefined && height <= 1080) {
+    tips.push({
+      severity: 'info',
+      icon: '🖥️',
+      text: `Ultra profile at ${metadata?.resolution} — the GPU has headroom a higher resolution would use.`,
     });
   }
 

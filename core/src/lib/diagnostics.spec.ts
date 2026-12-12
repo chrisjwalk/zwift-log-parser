@@ -213,7 +213,7 @@ describe('diagnoseSession tips', () => {
     });
     expect(
       serious?.tips.some(
-        (t) => t.severity === 'serious' && t.text.includes('re-pairing'),
+        (t) => t.severity === 'warning' && t.text.includes('re-pairing'),
       ),
     ).toBe(true);
 
@@ -270,6 +270,7 @@ describe('diagnoseSession tips', () => {
         ctSFailures: 0,
         curlErrors: 0,
         znetErrors: 0,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [],
       },
     });
@@ -284,6 +285,7 @@ describe('diagnoseSession tips', () => {
         ctSFailures: 3,
         curlErrors: 0,
         znetErrors: 0,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [],
       },
     });
@@ -312,6 +314,7 @@ describe('diagnoseSession tips', () => {
         ctSFailures: 0,
         curlErrors: 0,
         znetErrors: 0,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [{ seconds: 45, time: '12:00:00' }],
       },
     });
@@ -328,6 +331,7 @@ describe('diagnoseSession tips', () => {
         ctSFailures: 0,
         curlErrors: 0,
         znetErrors: 0,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [{ seconds: 5, time: '12:00:00' }],
       },
     });
@@ -336,5 +340,253 @@ describe('diagnoseSession tips', () => {
         (t) => t.severity === 'warning' && t.text.includes('brief'),
       ),
     ).toBe(true);
+  });
+
+  it('flags critically low frame rates and moderate lows', () => {
+    const critical = diagnoseSession({
+      fps: stats({ avg: 25, min: 10, p1: 10 }),
+    });
+    expect(
+      critical?.tips.some(
+        (t) => t.severity === 'critical' && t.text.includes('critically low'),
+      ),
+    ).toBe(true);
+
+    const moderate = diagnoseSession({ fps: stats({ avg: 40, p1: 38 }) });
+    expect(
+      moderate?.tips.some(
+        (t) => t.severity === 'warning' && t.text.includes('smooth range'),
+      ),
+    ).toBe(true);
+  });
+
+  it('warns on low RAM and critically on below-minimum RAM', () => {
+    const critical = diagnoseSession({
+      fps: stats(),
+      metadata: { ram: '2GB' },
+    });
+    expect(
+      critical?.tips.some(
+        (t) => t.severity === 'critical' && t.text.includes('minimum'),
+      ),
+    ).toBe(true);
+
+    const warning = diagnoseSession({
+      fps: stats(),
+      metadata: { ram: '6GB' },
+    });
+    expect(
+      warning?.tips.some(
+        (t) => t.severity === 'warning' && t.text.includes('tight'),
+      ),
+    ).toBe(true);
+  });
+
+  it('detects a steady low frame rate as a cap, not a struggling GPU', () => {
+    const result = diagnoseSession({
+      fps: stats({ avg: 30, min: 30, max: 30, p1: 30, p95: 30, stdev: 1 }),
+    });
+    expect(
+      result?.tips.some(
+        (t) => t.severity === 'warning' && t.text.includes('cap may be on'),
+      ),
+    ).toBe(true);
+  });
+
+  it('notes erratic uncapped frame rates', () => {
+    const result = diagnoseSession({
+      fps: stats({ avg: 75, min: 30, max: 120, p1: 40, p95: 115, stdev: 20 }),
+    });
+    expect(
+      result?.tips.some(
+        (t) => t.severity === 'info' && t.text.includes('screen tearing'),
+      ),
+    ).toBe(true);
+  });
+
+  it('flags a 4K display locked to a low refresh rate', () => {
+    const result = diagnoseSession({
+      fps: stats({ avg: 40, min: 36, max: 44, p1: 38, p95: 42, stdev: 2 }),
+      metadata: { resolution: '3840x2160', graphicsProfile: 'ultra' },
+    });
+    expect(
+      result?.tips.some(
+        (t) => t.severity === 'warning' && t.text.includes('refresh rate'),
+      ),
+    ).toBe(true);
+  });
+
+  it('warns on 4K with a basic or medium profile', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      metadata: { resolution: '3840x2160', graphicsProfile: 'basic' },
+    });
+    expect(
+      result?.tips.some(
+        (t) => t.severity === 'warning' && t.text.includes('wastes the GPU'),
+      ),
+    ).toBe(true);
+  });
+
+  it('notes an underutilized ultra profile at 1080p or below', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      metadata: { resolution: '1920x1080', graphicsProfile: 'ultra' },
+    });
+    expect(
+      result?.tips.some(
+        (t) => t.severity === 'info' && t.text.includes('headroom'),
+      ),
+    ).toBe(true);
+  });
+
+  it('escalates 10+ UDP timeouts and 5+ TCP disconnects to critical', () => {
+    const udp = diagnoseSession({
+      fps: stats(),
+      networkStats: { tcpDisconnects: 0, udpTimeouts: 10 },
+    });
+    expect(
+      udp?.tips.some(
+        (t) => t.severity === 'critical' && t.text.includes('UDP timeouts'),
+      ),
+    ).toBe(true);
+
+    const tcp = diagnoseSession({
+      fps: stats(),
+      networkStats: { tcpDisconnects: 5, udpTimeouts: 0 },
+    });
+    expect(
+      tcp?.tips.some(
+        (t) => t.severity === 'critical' && t.text.includes('TCP disconnects'),
+      ),
+    ).toBe(true);
+  });
+
+  it('warns on corrupted and failed UDP packets', () => {
+    const rx = diagnoseSession({
+      fps: stats(),
+      udpMetrics: [{ stcRx: 300, rxError: 2, txError: 0 }],
+    });
+    expect(rx?.tips.some((t) => t.text.includes('arrived corrupted'))).toBe(
+      true,
+    );
+
+    const tx = diagnoseSession({
+      fps: stats(),
+      udpMetrics: [{ stcRx: 300, rxError: 0, txError: 1 }],
+    });
+    expect(tx?.tips.some((t) => t.text.includes('UDP sends failed'))).toBe(
+      true,
+    );
+  });
+
+  it('warns on a low server-to-client packet rate', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      udpMetrics: [
+        { stcRx: 100, rxError: 0, txError: 0 },
+        { stcRx: 110, rxError: 0, txError: 0 },
+        { stcRx: 90, rxError: 0, txError: 0 },
+        { stcRx: 100, rxError: 0, txError: 0 },
+      ],
+    });
+    expect(
+      result?.tips.some(
+        (t) => t.severity === 'warning' && t.text.includes('averaged 100/min'),
+      ),
+    ).toBe(true);
+  });
+
+  it('warns on repeated TCP connection timeouts', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      networkEvents: {
+        udpConnectionAttempts: 0,
+        ctSFailures: 0,
+        curlErrors: 0,
+        znetErrors: 0,
+        tcpTimeouts: 3,
+        connectionManagerDisconnects: [],
+      },
+    });
+    expect(
+      result?.tips.some(
+        (t) =>
+          t.severity === 'warning' &&
+          t.text.includes('TCP connection timeouts'),
+      ),
+    ).toBe(true);
+  });
+
+  it('escalates ANT+ re-pairing when a power sensor is paired', () => {
+    const critical = diagnoseSession({
+      fps: stats(),
+      antDisconnects: 3,
+      powerSensorPaired: true,
+    });
+    expect(
+      critical?.tips.some(
+        (t) =>
+          t.severity === 'critical' && t.text.includes('global re-pairing'),
+      ),
+    ).toBe(true);
+
+    const serious = diagnoseSession({
+      fps: stats(),
+      antDisconnects: 1,
+      powerSensorPaired: true,
+    });
+    expect(
+      serious?.tips.some(
+        (t) => t.severity === 'serious' && t.text.includes('global re-pairing'),
+      ),
+    ).toBe(true);
+  });
+
+  it('escalates BLE dropouts by device role', () => {
+    const power = diagnoseSession({
+      fps: stats(),
+      devices: [{ name: 'KICKR', roles: ['Power', 'Controllable Trainer'] }],
+      deviceStats: [{ name: 'KICKR', disconnects: 2 }],
+    });
+    expect(
+      power?.tips.some(
+        (t) => t.severity === 'critical' && t.text.includes('power device'),
+      ),
+    ).toBe(true);
+
+    const hr = diagnoseSession({
+      fps: stats(),
+      devices: [{ name: 'HRM', roles: ['Heart Rate'] }],
+      deviceStats: [{ name: 'HRM', disconnects: 1 }],
+    });
+    expect(
+      hr?.tips.some(
+        (t) =>
+          t.severity === 'warning' && t.text.includes('heart rate monitor'),
+      ),
+    ).toBe(true);
+
+    const cadence = diagnoseSession({
+      fps: stats(),
+      devices: [{ name: 'CadencePod', roles: ['Cadence'] }],
+      deviceStats: [{ name: 'CadencePod', disconnects: 4 }],
+    });
+    expect(
+      cadence?.tips.some(
+        (t) => t.severity === 'info' && t.text.includes('cadence sensor'),
+      ),
+    ).toBe(true);
+  });
+
+  it('ignores BLE devices with no disconnects', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      devices: [{ name: 'KICKR', roles: ['Power'] }],
+      deviceStats: [{ name: 'KICKR', disconnects: 0 }],
+    });
+    expect(result?.tips.some((t) => t.text.includes('power device'))).toBe(
+      false,
+    );
   });
 });
