@@ -34,6 +34,7 @@ describe('App', () => {
       parseDevices: vi.fn().mockReturnValue([]),
       parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseAntRxFails: vi.fn().mockReturnValue([]),
+      parseAntRxFailRuns: vi.fn().mockReturnValue([]),
       parseZpDevices: vi.fn().mockReturnValue([]),
       parseAntDevices: vi.fn().mockReturnValue([]),
       parseAntFetTransferFails: vi.fn().mockReturnValue([]),

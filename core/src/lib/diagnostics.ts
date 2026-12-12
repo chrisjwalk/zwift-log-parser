@@ -35,10 +35,16 @@ export type DiagnosisInput = {
   /** ANT+ Rx failures per channel. Combined with sessionSeconds to turn
    *  counts into failure rates — ANT+ sensors send at ~4 Hz. */
   antRxFails?: Array<{ channel: number; failures: number }>;
+  /** Runs of 8 consecutive Rx fails per channel — the condition that
+   *  triggers Zwift's global ANT+ re-pairing. */
+  antRxFailRuns?: Array<{ channel: number; runs: number }>;
   /** Active session length in seconds (one FPS sample per second). */
   sessionSeconds?: number;
   /** ANT+ re-pairing events ("goto search." / "tx power id"). */
   antDisconnects?: number;
+  /** Timestamps of the re-pairing events — regularity suggests a dying
+   *  battery. */
+  antDisconnectTimes?: string[];
   /** ANT+ FE-C transfer failures (missed resistance changes). */
   antFetTransferFails?: number;
   /** BLE FTMS resends (trainer command retries). */
@@ -343,10 +349,15 @@ function buildTips(input: DiagnosisInput, score: number): Tip[] {
   }
 
   // Sensor and trainer connectivity — ANT+ failure rate uses the ~4 Hz
-  // message rate against the active session length.
+  // message rate against the active session length. Channels that actually
+  // hit an 8-consecutive-fail run get the sharper run tip instead.
   const sessionSeconds = input.sessionSeconds ?? 0;
+  const channelsWithRuns = new Set(
+    (input.antRxFailRuns ?? []).filter((r) => r.runs > 0).map((r) => r.channel),
+  );
   for (const channel of input.antRxFails ?? []) {
     if (sessionSeconds < 60) break;
+    if (channelsWithRuns.has(channel.channel)) continue;
     const rate = channel.failures / (4 * sessionSeconds);
     if (rate >= 0.3) {
       tips.push({
@@ -360,6 +371,46 @@ function buildTips(input: DiagnosisInput, score: number): Tip[] {
         icon: '📡',
         text: `ANT+ channel ${channel.channel} is failing ${Math.round(rate * 100)}% of messages — interference is likely; try router channels 1–5 or Bluetooth.`,
       });
+    }
+  }
+  for (const run of input.antRxFailRuns ?? []) {
+    if (run.runs <= 0) continue;
+    tips.push({
+      severity: 'critical',
+      icon: '🛜',
+      text: `ANT+ channel ${run.channel} hit ${run.runs} run${run.runs === 1 ? '' : 's'} of 8 consecutive message failures — the exact trigger for Zwift's global re-pairing of every sensor; move the Wi-Fi router to channels 1–5 or switch this sensor to Bluetooth.`,
+    });
+  }
+
+  // Re-pairing at regular intervals suggests a dying wearable battery.
+  // Input order is file order — no sort, or a midnight wrap would reorder
+  // the day's start ahead of the previous day's end.
+  const disconnectTimes = (input.antDisconnectTimes ?? [])
+    .map((time) => {
+      const parts = time.split(':').map(Number);
+      if (parts.length !== 3 || parts.some((p) => !Number.isInteger(p))) {
+        return undefined;
+      }
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    })
+    .filter((t): t is number => t !== undefined);
+  if (disconnectTimes.length >= 4) {
+    const gaps: number[] = [];
+    for (let i = 1; i < disconnectTimes.length; i++) {
+      gaps.push((disconnectTimes[i] - disconnectTimes[i - 1] + 86400) % 86400);
+    }
+    const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+    if (mean > 0) {
+      const variance =
+        gaps.reduce((sum, g) => sum + (g - mean) ** 2, 0) / gaps.length;
+      const cv = Math.sqrt(variance) / mean;
+      if (cv < 0.3) {
+        tips.push({
+          severity: 'info',
+          icon: '🔋',
+          text: `ANT+ re-paired ${disconnectTimes.length} times at regular intervals — a dying battery in a wearable sensor is likely.`,
+        });
+      }
     }
   }
   // ANT+ global re-pairing disconnects every paired device at once, so a

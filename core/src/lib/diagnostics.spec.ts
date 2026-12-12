@@ -195,6 +195,55 @@ describe('diagnoseSession tips', () => {
     expect(antTips?.[1].text).toContain('channel 2');
   });
 
+  it('escalates channels with 8-consecutive-fail runs to critical', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      antRxFails: [{ channel: 1, failures: 200 }],
+      antRxFailRuns: [{ channel: 1, runs: 2 }],
+      sessionSeconds: 600,
+    });
+    const runTip = result?.tips.find((t) => t.text.includes('8 consecutive'));
+    expect(runTip?.severity).toBe('critical');
+    expect(runTip?.text).toContain('2 runs');
+    // The failure-rate tip is suppressed for channels with runs.
+    expect(result?.tips.some((t) => t.text.includes('% of messages'))).toBe(
+      false,
+    );
+  });
+
+  it('flags re-pairing at regular intervals as a dying battery', () => {
+    const result = diagnoseSession({
+      fps: stats(),
+      antDisconnects: 4,
+      antDisconnectTimes: ['10:00:00', '10:10:00', '10:20:00', '10:30:00'],
+    });
+    expect(
+      result?.tips.some(
+        (t) => t.severity === 'info' && t.text.includes('regular intervals'),
+      ),
+    ).toBe(true);
+  });
+
+  it('stays quiet on irregular re-pairing intervals and short series', () => {
+    const irregular = diagnoseSession({
+      fps: stats(),
+      antDisconnects: 4,
+      antDisconnectTimes: ['10:00:00', '10:01:00', '10:20:00', '10:55:00'],
+    });
+    expect(
+      irregular?.tips.some((t) => t.text.includes('regular intervals')),
+    ).toBe(false);
+
+    const short = diagnoseSession({
+      fps: stats(),
+      antDisconnects: 3,
+      antDisconnectTimes: ['10:00:00', '10:10:00', '10:20:00'],
+    });
+    expect(short?.tips.some((t) => t.text.includes('regular intervals'))).toBe(
+      false,
+    );
+  });
+
   it('ignores ANT+ failure rates for very short sessions', () => {
     const result = diagnoseSession({
       fps: stats(),

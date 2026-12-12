@@ -570,6 +570,97 @@ describe('ZwiftLogParser', () => {
     });
   });
 
+  describe('parseAntRxFailRuns', () => {
+    const fails = (time: string, channel = 1) =>
+      `[${time}] [ANT] Rx Fail on channel ${channel}`;
+
+    it('counts a run of 8 consecutive fails across two seconds', () => {
+      const content = [
+        fails('10:00:00'),
+        fails('10:00:00'),
+        fails('10:00:00'),
+        fails('10:00:00'),
+        fails('10:00:01'),
+        fails('10:00:01'),
+        fails('10:00:01'),
+        fails('10:00:01'),
+      ].join('\n');
+      expect(parser.parseAntRxFailRuns(content)).toEqual([
+        {
+          channel: 1,
+          runs: 1,
+          maxRun: 8,
+          failures: 8,
+          lastEventTime: '10:00:01',
+        },
+      ]);
+    });
+
+    it('does not count a run shorter than 8 consecutive fails', () => {
+      const content = [
+        fails('10:00:00'),
+        fails('10:00:00'),
+        fails('10:00:01'),
+        fails('10:00:01'),
+        fails('10:00:02'),
+        fails('10:00:02'),
+        fails('10:00:03'),
+      ].join('\n');
+      const result = parser.parseAntRxFailRuns(content);
+      expect(result[0].runs).toBe(0);
+      expect(result[0].maxRun).toBe(7);
+    });
+
+    it('breaks runs at gaps longer than a second', () => {
+      const content = [
+        fails('10:00:00'),
+        fails('10:00:00'),
+        fails('10:00:00'),
+        fails('10:00:00'),
+        fails('10:00:01'),
+        fails('10:00:01'),
+        fails('10:00:01'),
+        fails('10:00:01'),
+        fails('10:00:05'),
+        fails('10:00:05'),
+        fails('10:00:05'),
+        fails('10:00:05'),
+        fails('10:00:06'),
+        fails('10:00:06'),
+        fails('10:00:06'),
+        fails('10:00:06'),
+      ].join('\n');
+      const result = parser.parseAntRxFailRuns(content);
+      expect(result[0].runs).toBe(2);
+      expect(result[0].maxRun).toBe(8);
+    });
+
+    it('tracks each channel separately and survives midnight', () => {
+      const content = [
+        fails('23:59:59', 1),
+        fails('23:59:59', 1),
+        fails('23:59:59', 1),
+        fails('23:59:59', 1),
+        fails('00:00:00', 1),
+        fails('00:00:00', 1),
+        fails('00:00:00', 1),
+        fails('00:00:00', 1),
+        fails('10:00:00', 2),
+      ].join('\n');
+      const result = parser.parseAntRxFailRuns(content);
+      expect(result).toHaveLength(2);
+      expect(result[0].runs).toBe(1); // midnight gap is still <= 1s
+      expect(result[1].runs).toBe(0);
+    });
+
+    it('skips malformed lines and returns nothing for empty content', () => {
+      expect(parser.parseAntRxFailRuns('')).toEqual([]);
+      expect(
+        parser.parseAntRxFailRuns('[10:00:00] [ANT] Rx Fail on channel abc'),
+      ).toEqual([]);
+    });
+  });
+
   describe('parseLauncherLog', () => {
     it('detects a launcher log and extracts its stats', () => {
       const content = [

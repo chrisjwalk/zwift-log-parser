@@ -24,6 +24,7 @@ export function buildJsonOutput(
   const zpDevices = parser.parseZpDevices(rawContent);
   const antDevices = parser.parseAntDevices(rawContent);
   const antRxFails = parser.parseAntRxFails(rawContent);
+  const antRxFailRuns = parser.parseAntRxFailRuns(rawContent);
   const antFetTransferFails = parser.parseAntFetTransferFails(rawContent);
   const antDisconnects = parser.parseAntDisconnects(rawContent);
   const ftmsResends = parser.parseBleFtmsResends(rawContent);
@@ -98,8 +99,12 @@ export function buildJsonOutput(
     metadata,
     networkStats,
     antRxFails,
+    antRxFailRuns,
     sessionSeconds,
     antDisconnects: antDisconnects.length,
+    antDisconnectTimes: antDisconnects
+      .map((event) => event.time)
+      .filter((time): time is string => time !== undefined),
     antFetTransferFails: antFetTransferFails.length,
     ftmsResends: ftmsResends.length,
     ftmsTrainerResets: ftmsTrainerResets.length,
@@ -159,6 +164,7 @@ export function buildSingleReportHtml(
   const zpDevices = parser.parseZpDevices(rawContent);
   const antDevices = parser.parseAntDevices(rawContent);
   const antRxFails = parser.parseAntRxFails(rawContent);
+  const antRxFailRuns = parser.parseAntRxFailRuns(rawContent);
   const antFetTransferFails = parser.parseAntFetTransferFails(rawContent);
   const antDisconnects = parser.parseAntDisconnects(rawContent);
   const ftmsResends = parser.parseBleFtmsResends(rawContent);
@@ -207,6 +213,7 @@ export function buildSingleReportHtml(
     metadata,
     networkStats,
     antRxFails,
+    antRxFailRuns,
     sessionSeconds:
       fpsEntries.length > 0
         ? parser.calculateDurationSeconds(
@@ -215,6 +222,9 @@ export function buildSingleReportHtml(
           )
         : 0,
     antDisconnects: antDisconnects.length,
+    antDisconnectTimes: antDisconnects
+      .map((event) => event.time)
+      .filter((time): time is string => time !== undefined),
     antFetTransferFails: antFetTransferFails.length,
     ftmsResends: ftmsResends.length,
     ftmsTrainerResets: ftmsTrainerResets.length,

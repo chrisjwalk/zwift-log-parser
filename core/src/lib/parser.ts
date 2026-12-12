@@ -995,6 +995,88 @@ export class ZwiftLogParser {
   }
 
   /**
+   * Runs of 8 consecutive Rx fails within two seconds, per channel. ANT+
+   * sensors send at ~4 Hz, so eight straight failures is the exact condition
+   * that triggers Zwift's global re-pairing of every paired ANT+ device —
+   * the mechanism behind the "goto search" events. Log timestamps have
+   * one-second resolution, so consecutive failures one second apart (or in
+   * the same second) extend a run; gaps are measured day-wrapping so a
+   * session crossing midnight stays coherent.
+   */
+  parseAntRxFailRuns(content: string): Array<{
+    channel: number;
+    runs: number;
+    maxRun: number;
+    failures: number;
+    lastEventTime?: string;
+  }> {
+    const channels = new Map<
+      number,
+      { times: number[]; lastEventTime?: string }
+    >();
+    const marker = '[ANT] Rx Fail on channel ';
+
+    const toSecondsOfDay = (time: string): number | undefined => {
+      const parts = time.split(':').map(Number);
+      if (parts.length !== 3 || parts.some((p) => !Number.isInteger(p))) {
+        return undefined;
+      }
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    };
+
+    for (const line of content.split('\n')) {
+      const idx = line.indexOf(marker);
+      if (idx === -1) continue;
+      const channelText = line.slice(idx + marker.length).trim();
+      const channel = Number(channelText);
+      if (!Number.isInteger(channel)) continue;
+      const entry = channels.get(channel) ?? { times: [] };
+      if (line[0] === '[') {
+        const timeEnd = line.indexOf(']', 1);
+        if (timeEnd > 0) {
+          const time = line.slice(1, timeEnd);
+          const seconds = toSecondsOfDay(time);
+          if (seconds !== undefined) entry.times.push(seconds);
+          entry.lastEventTime = time;
+        }
+      }
+      channels.set(channel, entry);
+    }
+
+    const gap = (from: number, to: number): number =>
+      (to - from + 86400) % 86400;
+    const CONSECUTIVE_FAILS = 8;
+
+    return [...channels.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([channel, stats]) => {
+        // File order is time order — no sort, or a midnight wrap would
+        // reorder the day's start ahead of the previous day's end.
+        const times = stats.times;
+        let runs = 0;
+        let run = 0;
+        let maxRun = 0;
+        for (let i = 0; i < times.length; i++) {
+          if (i === 0 || gap(times[i - 1], times[i]) <= 1) {
+            run += 1;
+          } else {
+            if (run >= CONSECUTIVE_FAILS) runs += 1;
+            run = 1;
+          }
+          if (run > maxRun) maxRun = run;
+        }
+        if (run >= CONSECUTIVE_FAILS) runs += 1;
+        return {
+          channel,
+          runs,
+          maxRun,
+          failures: times.length,
+          lastEventTime: stats.lastEventTime,
+        };
+      });
+  }
+
+  /**
    * Per-interval UDP traffic metrics ("UDP metrics {StC Rx: N, Rx error: N,
    * CtS Tx: N, Tx error: N}"), one per minute. A genuine time series for
    * the network view.
