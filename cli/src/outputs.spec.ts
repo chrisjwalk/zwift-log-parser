@@ -66,6 +66,7 @@ describe('outputs', () => {
       parseZpDevices: vi.fn().mockReturnValue([]),
       parseAntDevices: vi.fn().mockReturnValue([]),
       parseAntRxFails: vi.fn().mockReturnValue([]),
+      parseAntRxFailRuns: vi.fn().mockReturnValue([]),
       parseDeviceConnectionStats: vi.fn().mockReturnValue([]),
       parseUdpMetrics: vi.fn().mockReturnValue([]),
       parseAntFetTransferFails: vi.fn().mockReturnValue([]),
