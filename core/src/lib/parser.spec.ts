@@ -52,6 +52,30 @@ describe('ZwiftLogParser', () => {
       const metadata = parser.parseMetadata(content);
       expect(metadata.cpu).toBe('Ryzen 9 5900X');
     });
+
+    it('flags video capture when it is enabled', () => {
+      const content = [
+        '[12:34:56] [INFO] VIDEO_CAPTURE : (enabled)',
+        '[12:34:57] other line',
+      ].join('\n');
+      expect(parser.parseMetadata(content).videoCapture).toBe(true);
+    });
+
+    it('does not flag video capture when absent or disabled', () => {
+      expect(
+        parser.parseMetadata('[12:34:56] no video line').videoCapture,
+      ).toBe(undefined);
+      expect(
+        parser.parseMetadata('[12:34:56] VIDEO_CAPTURE : (disabled)')
+          .videoCapture,
+      ).toBe(undefined);
+      // The routine feature-flag line every log carries is not recording.
+      expect(
+        parser.parseMetadata(
+          '[12:34:56] [VIDEO_CAPTURE] Video Capture Feature Flag: ENABLED',
+        ).videoCapture,
+      ).toBe(undefined);
+    });
   });
 
   describe('parseFPSLines', () => {
@@ -127,6 +151,17 @@ describe('ZwiftLogParser', () => {
       expect(stats.count).toBe(100);
       expect(stats.p1).toBe(1);
       expect(stats.p95).toBe(95);
+    });
+
+    it('computes the population standard deviation', () => {
+      // [50, 60, 70] — variance (100 + 0 + 100) / 3, so stdev ≈ 8.165
+      const stats = parser.calculateFpsStats([50, 60, 70]);
+      expect(stats.stdev).toBeCloseTo(8.165, 2);
+    });
+
+    it('reports zero stdev for empty and single-value inputs', () => {
+      expect(parser.calculateFpsStats([]).stdev).toBe(0);
+      expect(parser.calculateFpsStats([75]).stdev).toBe(0);
     });
   });
 
@@ -612,6 +647,87 @@ describe('ZwiftLogParser', () => {
       const result = parser.parseUdpMetrics(content);
       expect(result).toHaveLength(1);
       expect(result[0].stcRx).toBe(5);
+    });
+  });
+
+  // The device/network extras are implemented in device-pairings.ts and
+  // network-events.ts (covered by their own specs); these smoke tests keep
+  // the ZwiftLogParser delegates covered.
+  describe('device and network delegates', () => {
+    const deviceContent = [
+      '[12:00:00] Power: KICKR CORE 1A2B (0x1A2B3C4D) [ZP_OVER_IP]',
+      '[12:00:00] [ANT] pairing deviceid 12345 to channel 1',
+      '[12:00:00] Power: KICKR CORE 1A2B 12345 (0x1A2B3C4D) [ANT]',
+      '[12:00:00] [ANT] transfer failed',
+      '[12:00:00] [ANT] goto search.',
+      '[12:00:00] [ftms] resending last request',
+      '[12:00:00] [ftms] resetting trainer',
+      '[12:00:00] [BLE] ucs: disconnected',
+      '[12:00:00] [BLE] UnpairAllPairedDevices',
+      '[12:00:00] [INFO] auxiliary controller attempting to connect to phone',
+    ].join('\n');
+
+    it('parses ZP devices through the parser', () => {
+      const result = parser.parseZpDevices(deviceContent);
+      expect(result).toHaveLength(1);
+      expect(result[0].profile).toBe('Power');
+    });
+
+    it('parses ANT devices through the parser', () => {
+      const result = parser.parseAntDevices(deviceContent);
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        channel: 1,
+        deviceId: 12345,
+        profile: 'Power',
+      });
+    });
+
+    it('parses ANT trainer events through the parser', () => {
+      expect(parser.parseAntFetTransferFails(deviceContent)).toHaveLength(1);
+      expect(parser.parseAntDisconnects(deviceContent)).toHaveLength(1);
+    });
+
+    it('parses BLE trainer events through the parser', () => {
+      expect(parser.parseBleFtmsResends(deviceContent)).toHaveLength(1);
+      expect(parser.parseBleFtmsTrainerResets(deviceContent)).toHaveLength(1);
+      expect(parser.parseBleUcsDisconnects(deviceContent)).toHaveLength(1);
+      expect(parser.parseBleUnpairAll(deviceContent)).toHaveLength(1);
+    });
+
+    it('parses companion app connects through the parser', () => {
+      expect(parser.parseCompanionAppConnects(deviceContent).attempts).toBe(1);
+    });
+
+    it('parses network events through the parser', () => {
+      const result = parser.parseNetworkEvents(
+        [
+          '[12:00:00] [INFO] connecting to udp',
+          '[12:00:00] ConnectionManager: The server connection has been disconnected for 5 seconds',
+        ].join('\n'),
+      );
+      expect(result.udpConnectionAttempts).toBe(1);
+      expect(result.connectionManagerDisconnects).toEqual([
+        { seconds: 5, time: '12:00:00' },
+      ]);
+    });
+
+    it('parses world clock offsets through the parser', () => {
+      const result = parser.parseWorldClockOffsets(
+        '[12:00:00] [INFO] world clock offset updated from +5ms to -3ms (3ms)',
+      );
+      expect(result).toEqual([
+        { time: '12:00:00', from: '+5ms', to: '-3ms', offsetMs: 3 },
+      ]);
+    });
+
+    it('parses latency test failures through the parser', () => {
+      const result = parser.parseLatencyTestFailures(
+        '[12:00:00] [INFO] failed one leg latency threshold test. [min: 1, avg: 2, max: 3, n: 4]',
+      );
+      expect(result).toEqual([
+        { time: '12:00:00', min: 1, avg: 2, max: 3, n: 4 },
+      ]);
     });
   });
 });
