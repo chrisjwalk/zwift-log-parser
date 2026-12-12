@@ -13,6 +13,8 @@ export interface ZlpConfig {
   logsDir?: string;
   /** Start the dashboard in live mode. */
   watch?: boolean;
+  /** Directory holding the .fit activity files. */
+  activitiesDir?: string;
 }
 
 export function configPath(homeDir: string = os.homedir()): string {
@@ -30,6 +32,12 @@ export function loadConfig(filePath: string = configPath()): ZlpConfig {
     }
     if (typeof record.watch === 'boolean') {
       config.watch = record.watch;
+    }
+    if (
+      typeof record.activitiesDir === 'string' &&
+      record.activitiesDir.length > 0
+    ) {
+      config.activitiesDir = record.activitiesDir;
     }
     return config;
   } catch {

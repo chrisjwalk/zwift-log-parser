@@ -1,8 +1,17 @@
 import React from 'react';
 import { render } from 'ink-testing-library';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZwiftLogParser } from '@zwift-log-parser/core';
 import { DashboardApp } from './DashboardApp.js';
@@ -36,6 +45,101 @@ const twoWorlds = new Map([
 ]);
 
 describe('DashboardApp', () => {
+  // a fit whose records fall inside London's window (10:00-11:05 on
+  // 2026-01-07) — FIT-epoch u32 timestamps
+  const worldFit = (): Uint8Array => {
+    const chunks: Uint8Array[] = [];
+    const header = new Uint8Array(14);
+    header[0] = 14;
+    header[1] = 0x20;
+    header[8] = 0x2e;
+    header[9] = 0x46;
+    header[10] = 0x49;
+    header[11] = 0x54;
+    chunks.push(header);
+    const def = (
+      local: number,
+      globalNum: number,
+      fields: Array<[number, number, number]>,
+    ) => {
+      const b = new Uint8Array(7 + fields.length * 3);
+      b[0] = 0x60 | local;
+      b[1] = 0;
+      b[2] = 0;
+      b[3] = globalNum & 0xff;
+      b[4] = (globalNum >> 8) & 0xff;
+      b[5] = fields.length;
+      fields.forEach(([num, size, baseType], i) => {
+        b[6 + i * 3] = num;
+        b[7 + i * 3] = size;
+        b[8 + i * 3] = baseType;
+      });
+      b[6 + fields.length * 3] = 0;
+      chunks.push(b);
+    };
+    const data = (local: number, values: Array<[number, number]>) => {
+      const b = new Uint8Array(1 + values.reduce((s, [, size]) => s + size, 0));
+      let i = 0;
+      b[i++] = local;
+      for (const [v, size] of values) {
+        for (let byte = 0; byte < size; byte++)
+          b[i++] = (v >> (byte * 8)) & 0xff;
+      }
+      return b;
+    };
+    def(0, 0, [
+      [0, 1, 0x00],
+      [1, 2, 0x84],
+      [2, 2, 0x84],
+      [3, 4, 0x0c],
+    ]);
+    chunks.push(
+      data(0, [
+        [4, 1],
+        [255, 2],
+        [1, 2],
+        [0, 4],
+      ]),
+    );
+    def(1, 20, [
+      [253, 4, 0x86],
+      [3, 1, 0x02],
+      [7, 2, 0x84],
+      [6, 2, 0x84],
+    ]);
+    // local 10:05 and 10:06 on 2026-01-07 — same clock the world window
+    // uses, so the spec is timezone-proof
+    const fitSeconds = (localMs: number) =>
+      Math.round(localMs / 1000) - 631065600;
+    chunks.push(
+      data(1, [
+        [fitSeconds(new Date(2026, 0, 7, 10, 0, 30).getTime()), 4],
+        [150, 1],
+        [200, 2],
+        [9720, 2],
+      ]),
+    );
+    chunks.push(
+      data(1, [
+        [fitSeconds(new Date(2026, 0, 7, 10, 1, 30).getTime()), 4],
+        [152, 1],
+        [220, 2],
+        [9860, 2],
+      ]),
+    );
+    const body = new Uint8Array(chunks.reduce((s, c) => s + c.length, 0));
+    let off = 0;
+    for (const c of chunks) {
+      body.set(c, off);
+      off += c.length;
+    }
+    body[4] = (body.length - 14) & 0xff;
+    body[5] = ((body.length - 14) >> 8) & 0xff;
+    body[6] = ((body.length - 14) >> 16) & 0xff;
+    body[7] = ((body.length - 14) >> 24) & 0xff;
+    return body;
+  };
+
   let mockMethods: ZwiftLogParser;
   let parserFactory: () => ZwiftLogParser;
   let onExit: ReturnType<typeof vi.fn>;
@@ -177,8 +281,8 @@ describe('DashboardApp', () => {
     for (const label of [
       '1. Summary',
       '2. Session',
-      '3. Network',
-      '4. Devices',
+      '4. Network',
+      '5. Devices',
     ]) {
       expect(frame).toContain(label);
     }
@@ -244,7 +348,7 @@ describe('DashboardApp', () => {
     const frame = lastFrame() ?? '';
     expect(frame).toContain('+2 more tips');
     // the footer still fits below the capped tips
-    expect(frame).toContain('q quit · 1-5 view');
+    expect(frame).toContain('q quit · 1-6 view');
   });
 
   it('drops the lowest-priority info cards on short terminals', () => {
@@ -342,7 +446,7 @@ describe('DashboardApp', () => {
   it('renders the help line', () => {
     const { lastFrame } = renderApp();
     expect(lastFrame()).toContain(
-      'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON',
+      'q quit · 1-6 view · a-z world · l live · p open · r report · j JSON',
     );
   });
 
@@ -399,15 +503,15 @@ describe('DashboardApp', () => {
       expect(frame).not.toContain('FPS — whole session');
     });
 
-    it('3 opens the network card', async () => {
+    it('4 opens the network card', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       expect(lastFrame()).toContain('TCP Disconnects:');
       expect(lastFrame()).toContain('UDP Timeouts:');
     });
 
-    it('3 shows the UDP traffic time series with totals', async () => {
+    it('4 shows the UDP traffic time series with totals', async () => {
       (mockMethods.parseUdpMetrics as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           { time: '10:00:00', stcRx: 35, rxError: 0, ctsTx: 300, txError: 0 },
@@ -417,7 +521,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('UDP traffic');
@@ -427,7 +531,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('2 errors');
     });
 
-    it('4 shows ANT+ radio failures per channel', async () => {
+    it('5 shows ANT+ radio failures per channel', async () => {
       (mockMethods.parseAntRxFails as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           { channel: 0, failures: 4194, lastEventTime: '21:55:02' },
@@ -435,7 +539,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('ANT+ radio');
@@ -445,9 +549,9 @@ describe('DashboardApp', () => {
       expect(frame).toContain('⚠ 12 Rx failures');
     });
 
-    it('4 opens the devices card with roles', async () => {
+    it('5 opens the devices card with roles', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       expect(lastFrame()).toContain('Wahoo KICKR B087');
       expect(lastFrame()).toContain('Power, Cadence, Controllable Trainer');
@@ -465,7 +569,7 @@ describe('DashboardApp', () => {
         },
       ]);
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       expect(lastFrame()).toContain('⚠ 2 disconnects · 2 reconnects');
       expect(lastFrame()).toContain('last 21:55:02');
@@ -497,6 +601,102 @@ describe('DashboardApp', () => {
     });
   });
 
+  describe('performance card', () => {
+    let actsDir: string;
+
+    beforeEach(() => {
+      actsDir = mkdtempSync(join(tmpdir(), 'zlp-acts-'));
+    });
+
+    afterEach(() => {
+      rmSync(actsDir, { recursive: true, force: true });
+    });
+
+    it('shows fit stats in the summary when a matching activity exists', async () => {
+      // the fake log's Log Time is 20:54:03 2026-01-07
+      copyFileSync(
+        join(__dirname, '__fixtures__', 'synthetic.fit'),
+        join(actsDir, '2026-01-07-20-54-03.fit'),
+      );
+      const { lastFrame } = renderApp({ activitiesDir: actsDir });
+      // the fit parse is async — poll until the card lands (bounded)
+      let frame = '';
+      for (let i = 0; i < 20 && !frame.includes('Performance'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('Performance');
+      expect(frame).toContain('Distance:');
+      expect(frame).toContain('Power:');
+      expect(frame).toContain('Heart Rate:');
+    });
+
+    it('3 opens the activities tab with the list and charts', async () => {
+      copyFileSync(
+        join(__dirname, '__fixtures__', 'synthetic.fit'),
+        join(actsDir, '2026-01-07-20-54-03.fit'),
+      );
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('3');
+      let frame = '';
+      for (let i = 0; i < 20 && !frame.includes('Activity'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('Activities');
+      expect(frame).toContain('2026-01-07-20-54-03');
+      expect(frame).toContain('Power (W)');
+      expect(frame).toContain('Heart rate (bpm)');
+      expect(frame).toContain('Cadence (rpm)');
+      expect(frame).toContain('Speed (m/s)');
+      expect(frame).not.toContain('FPS — whole session');
+    });
+
+    it('caps the list at ten with a +N more line', async () => {
+      for (let i = 0; i < 12; i++) {
+        copyFileSync(
+          join(__dirname, '__fixtures__', 'synthetic.fit'),
+          join(
+            actsDir,
+            `2026-01-07-20-${String(50 + i).padStart(2, '0')}-00.fit`,
+          ),
+        );
+      }
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('3');
+      let frame = '';
+      for (let i = 0; i < 40 && !frame.includes('+2 older activities'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('+2 older activities');
+      // ten visible rows (the list), each with the synthetic session stats
+      expect(frame.split('avg 120 W').length - 1).toBe(10);
+    });
+
+    it('shows the merged entry when several files chunk the ride', async () => {
+      writeFileSync(join(actsDir, '2026-01-07-20-54-03.fit'), worldFit());
+      writeFileSync(join(actsDir, '2026-01-07-20-59-03.fit'), worldFit());
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('3');
+      let frame = '';
+      for (let i = 0; i < 20 && !frame.includes('merged'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('This ride — merged');
+      expect(frame).toContain('2 samples from 2 files');
+      expect(frame).toContain('FPS — from the log');
+    });
+
+    it('omits the card without a matching activity', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('2');
+      await tick();
+      expect(lastFrame()).not.toContain('Performance — .fit activity');
+    });
+  });
+
   describe('world drill-down', () => {
     beforeEach(() => {
       (
@@ -509,7 +709,7 @@ describe('DashboardApp', () => {
       const frame = lastFrame() ?? '';
       expect(frame).toContain('a All');
       expect(frame).toContain('b London');
-      expect(frame).toContain('c Video');
+      expect(frame).toContain('Video');
     });
 
     it('hides the world chips when there is only one world', () => {
@@ -770,6 +970,35 @@ describe('DashboardApp', () => {
     expect(frame).toContain('video cooldown samples');
   });
 
+  describe('world performance strip', () => {
+    let actsDir: string;
+
+    beforeEach(() => {
+      actsDir = mkdtempSync(join(tmpdir(), 'zlp-acts-'));
+      writeFileSync(join(actsDir, '2026-01-07-20-54-03.fit'), worldFit());
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+    });
+
+    afterEach(() => {
+      rmSync(actsDir, { recursive: true, force: true });
+    });
+
+    it('shows power and heart rate charts for the drilled world', async () => {
+      const { stdin, lastFrame } = renderApp({ activitiesDir: actsDir });
+      stdin.write('b'); // London
+      let frame = '';
+      for (let i = 0; i < 40 && !frame.includes('Power (W) — London'); i++) {
+        await tick();
+        frame = lastFrame() ?? '';
+      }
+      expect(frame).toContain('📍 London');
+      expect(frame).toContain('Power (W) — London');
+      expect(frame).toContain('Heart rate (bpm) — London');
+    });
+  });
+
   describe('sessions card', () => {
     it('lists the configured directory sessions in the summary', () => {
       const sessionsDir = mkdtempSync(join(tmpdir(), 'zlp-sessions-'));
@@ -856,13 +1085,13 @@ describe('DashboardApp', () => {
   });
 
   describe('ZP, ANT+ and trainer extras', () => {
-    it('4 shows ZP_OVER_IP devices grouped by model', async () => {
+    it('5 shows ZP_OVER_IP devices grouped by model', async () => {
       (mockMethods.parseZpDevices as ReturnType<typeof vi.fn>).mockReturnValue([
         { profile: 'Cadence', model: 'KICKR CORE 1A2B', deviceId: 1 },
         { profile: 'Power', model: 'KICKR CORE 1A2B', deviceId: 1 },
       ]);
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Wi-Fi / ethernet devices');
@@ -870,7 +1099,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('Cadence, Power');
     });
 
-    it('4 names ANT+ rx-fail channels from the pairing data', async () => {
+    it('5 names ANT+ rx-fail channels from the pairing data', async () => {
       (mockMethods.parseAntRxFails as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           { channel: 1, failures: 42, lastEventTime: '21:55:02' },
@@ -888,7 +1117,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('KICKR CORE 1A2B (Power)');
@@ -896,7 +1125,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('chan 2');
     });
 
-    it('4 lists paired ANT+ channels when there are no rx failures', async () => {
+    it('5 lists paired ANT+ channels when there are no rx failures', async () => {
       (mockMethods.parseAntDevices as ReturnType<typeof vi.fn>).mockReturnValue(
         [
           {
@@ -908,7 +1137,7 @@ describe('DashboardApp', () => {
         ],
       );
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('ANT+ channels');
@@ -916,7 +1145,7 @@ describe('DashboardApp', () => {
       expect(frame).toContain('chan 1');
     });
 
-    it('4 shows trainer and controller events', async () => {
+    it('5 shows trainer and controller events', async () => {
       (
         mockMethods.parseBleFtmsTrainerResets as ReturnType<typeof vi.fn>
       ).mockReturnValue([{ time: '12:00:00' }]);
@@ -939,7 +1168,7 @@ describe('DashboardApp', () => {
         mockMethods.parseCompanionAppConnects as ReturnType<typeof vi.fn>
       ).mockReturnValue({ attempts: 2, lastEventTime: '12:08:00' });
       const { stdin, lastFrame } = renderApp();
-      stdin.write('4');
+      stdin.write('5');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Trainer / controller events');
@@ -954,7 +1183,7 @@ describe('DashboardApp', () => {
   });
 
   describe('network extras', () => {
-    it('3 shows connection, error, and latency events', async () => {
+    it('4 shows connection, error, and latency events', async () => {
       (
         mockMethods.parseNetworkEvents as ReturnType<typeof vi.fn>
       ).mockReturnValue({
@@ -977,7 +1206,7 @@ describe('DashboardApp', () => {
         { time: '12:01:00', from: '-3ms', to: '+1ms', offsetMs: 1 },
       ]);
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('UDP Connections:');
@@ -992,9 +1221,9 @@ describe('DashboardApp', () => {
       expect(frame).toContain('2 clock offset updates · worst 3ms');
     });
 
-    it('3 hides the extras when there are none', async () => {
+    it('4 hides the extras when there are none', async () => {
       const { stdin, lastFrame } = renderApp();
-      stdin.write('3');
+      stdin.write('4');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('TCP Disconnects:');
@@ -1019,10 +1248,10 @@ describe('DashboardApp', () => {
   describe('diagnostics tab', () => {
     it('shows the tab in the nav strip', () => {
       const { lastFrame } = renderApp();
-      expect(lastFrame()).toContain('5. Diagnostics');
+      expect(lastFrame()).toContain('6. Diagnostics');
     });
 
-    it('5 opens the full tip list, uncapped', async () => {
+    it('6 opens the full tip list, uncapped', async () => {
       // Six tips: stutter + UDP + TCP + three config suggestions — the
       // summary column caps at three, so the tab must show the rest.
       (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -1046,7 +1275,7 @@ describe('DashboardApp', () => {
       const { stdin, lastFrame } = renderApp();
       // The summary column caps the list at three.
       expect(lastFrame()).toContain('+3 more tips');
-      stdin.write('5');
+      stdin.write('6');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Performance Score:');
@@ -1062,7 +1291,7 @@ describe('DashboardApp', () => {
       expect(frame).not.toContain('FPS — whole session');
     });
 
-    it('5 shows a placeholder when there is no diagnosis', async () => {
+    it('6 shows a placeholder when there is no diagnosis', async () => {
       (mockMethods.parseFile as ReturnType<typeof vi.fn>).mockReturnValue({
         metadata: defaultMetadata,
         fps: [],
@@ -1079,7 +1308,7 @@ describe('DashboardApp', () => {
         count: 0,
       });
       const { stdin, lastFrame } = renderApp();
-      stdin.write('5');
+      stdin.write('6');
       await tick();
       const frame = lastFrame() ?? '';
       expect(frame).toContain('Diagnostics');
