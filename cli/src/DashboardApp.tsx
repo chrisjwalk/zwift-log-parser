@@ -28,6 +28,7 @@ import {
   type TerminalSize,
 } from './dashboard-layout.js';
 import { describeBindings, findCommand, type Command } from './commands.js';
+import { padEndWidth, textWidth, truncateMiddle } from './text-width.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
@@ -128,7 +129,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   return (
     <Text>
       {'  '}
-      {label.padEnd(17)}
+      {padEndWidth(label, 17)}
       <Text color="cyan">{value}</Text>
     </Text>
   );
@@ -450,6 +451,17 @@ export function DashboardApp({
 
   const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
   const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
+  // Long log paths wrap the header; keep the path to the width budget so
+  // the header always fits on one line (width-aware, CJK/emoji-safe).
+  const headerFilePath = file
+    ? truncateMiddle(
+        file,
+        Math.max(
+          24,
+          termWidth - textWidth(`🚴 Zwift Log Parser v${version}`) - 8,
+        ),
+      )
+    : null;
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
@@ -1200,7 +1212,7 @@ export function DashboardApp({
         {file && (
           <Text dimColor>
             {' · '}
-            {file} · {metadata?.logTime ?? ''}
+            {headerFilePath} · {metadata?.logTime ?? ''}
           </Text>
         )}
         {watching && <Text color="green"> ● live</Text>}
