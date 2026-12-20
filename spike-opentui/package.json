@@ -1,0 +1,25 @@
+{
+  "name": "@zwift-log-parser/spike-opentui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SPIKE (issue #109): bake-off of OpenCode's opentui stack (Solid + @opentui/core) against the shipped React Ink CLI. Not published; delete or promote after the verdict.",
+  "scripts": {
+    "dev": "bun run src/main.tsx",
+    "test": "bun test --preload test/preload.ts --no-isolate",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@opentui/core": "^0.9.19",
+    "@opentui/keymap": "^0.9.19",
+    "@opentui/react": "^0.9.19",
+    "@opentui/solid": "^0.9.19",
+    "@zwift-log-parser/core": "workspace:*",
+    "react": "^19.3.1",
+    "solid-js": "^1.9.17"
+  },
+  "devDependencies": {
+    "@tsconfig/bun": "^1.0.7",
+    "@types/bun": "latest"
+  }
+}

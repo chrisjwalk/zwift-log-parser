@@ -19,7 +19,8 @@
   ],
   "workspaces": [
     "core",
-    "cli"
+    "cli",
+    "spike-opentui"
   ],
   "scripts": {
     "build": "bun run scripts/build.ts",

@@ -27,3 +27,5 @@ vite.config.*.timestamp*
 vitest.config.*.timestamp*
 
 tmp/
+# TypeScript incremental build info
+*.tsbuildinfo
