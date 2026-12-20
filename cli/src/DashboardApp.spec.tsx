@@ -544,6 +544,32 @@ describe('DashboardApp', () => {
       expect(lastFrame()).toContain('score 86 B');
     });
 
+    it('skips the letters claimed by commands so later worlds stay reachable', async () => {
+      const eightWorlds = new Map(
+        Array.from({ length: 8 }, (_, i) => [
+          `World${i}`,
+          {
+            fps: [60],
+            startTime: '10:00:00',
+            endTime: '10:00:01',
+          },
+        ]),
+      );
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(eightWorlds);
+      const { stdin, lastFrame } = renderApp();
+      // World 7 used to be letter 'j' (JSON export) — now it gets 'i'.
+      expect(lastFrame()).toContain('i World7');
+      expect(lastFrame()).not.toContain('j World7');
+      stdin.write('i'); // World7
+      await tick();
+      expect(lastFrame()).toContain('📍 World7');
+      stdin.write('j'); // still the JSON export, not a world
+      await tick();
+      expect(lastFrame()).toContain('📍 World7');
+    });
+
     it('world letters work from any tab and land on the summary', async () => {
       const { stdin, lastFrame } = renderApp();
       stdin.write('2'); // Session tab

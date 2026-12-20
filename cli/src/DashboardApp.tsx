@@ -27,6 +27,7 @@ import {
   dashboardLayout,
   type TerminalSize,
 } from './dashboard-layout.js';
+import { describeBindings, findCommand, type Command } from './commands.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
@@ -133,8 +134,10 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   );
 }
 
-const HELP_LINE =
-  'q quit · 1-5 view · a-z world · l live · p open · r report · j JSON';
+// World keys skip the letters claimed by commands (q/p/l/r/j) so every
+// world has an unambiguous key; worlds 7+ were keyboard-unreachable
+// before. 'a' is the whole-session key and occupies index 0.
+const WORLD_KEYS = 'abcdefghikmnostuvwxyz' as const;
 
 export function DashboardApp({
   logfile,
@@ -202,6 +205,9 @@ export function DashboardApp({
     parserFactory,
     revision,
   );
+  // Hoisted above the command registry: its key list is sized by the world
+  // count, and `worlds` is also referenced by the input handler's closures.
+  const worlds = options.fps ? [...analysis.worldFpsMap.entries()] : [];
   // Live terminal size — subscribe to the real stdout's resize events so
   // the layout follows window resizes immediately.
   const [liveSize, setLiveSize] = useState(() => ({
@@ -222,37 +228,58 @@ export function DashboardApp({
     };
   }, []);
 
-  useInput(
-    (input, key) => {
-      // key.meta guard: Alt+q arrives as ESC+q — without it, alt-combos would
-      // fire actions. Escape alone is deliberately NOT quit: real terminals
-      // can inject stray ESC bytes during the raw-mode handshake, which must
-      // not kill the dashboard.
-      if (key.meta) return;
-      if (input === 'q') {
-        onExit();
-        return;
-      }
-      if (tab === 'summary' && newestSessions.length > 0) {
-        if (key.upArrow) {
-          setSessionIndex((i) => Math.max(0, i - 1));
+  // Command registry — keys, behavior, and the footer hint live in one
+  // place. Built fresh every render, deliberately NOT memoized: a memo
+  // would pin the run closures to stale render state (the opentui spike,
+  // #109/#110, hit exactly this). Ink's useInput wraps its handler in
+  // useEffectEvent, so the latest registry is always the one matching.
+  const commands: Command[] = [
+    {
+      id: 'app.exit',
+      title: 'quit',
+      keys: ['q'],
+      run: onExit,
+    },
+    {
+      id: 'tab.view',
+      title: 'view',
+      keys: TABS.map((_, i) => String(i + 1)),
+      hint: '1-5 view',
+      run: (input) => {
+        const next = TABS[Number(input) - 1];
+        if (next) {
+          setTab(next.id);
+          setWorldIndex(-1);
+        }
+      },
+    },
+    {
+      id: 'world.view',
+      title: 'world',
+      keys: [...WORLD_KEYS.slice(0, 1 + worlds.length)],
+      hint: 'a-z world',
+      run: (input) => {
+        if (!input) return;
+        const letter = input.toLowerCase();
+        if (letter === 'a') {
+          setTab('summary');
+          setWorldIndex(-1);
           return;
         }
-        if (key.downArrow) {
-          setSessionIndex((i) => Math.min(newestSessions.length - 1, i + 1));
-          return;
+        // World letters work from any tab and always land on the Summary
+        // with the selection applied.
+        const index = WORLD_KEYS.indexOf(letter) - 1;
+        if (index >= 0) {
+          setTab('summary');
+          setWorldIndex(index);
         }
-        if (key.return) {
-          const session = newestSessions[Math.max(0, sessionIndex)];
-          if (session && session.path) {
-            setFile(session.path);
-            setWorldIndex(-1);
-            setStatus(`Opened ${session.logFileName}`);
-          }
-          return;
-        }
-      }
-      if (input === 'l') {
+      },
+    },
+    {
+      id: 'watch.toggle',
+      title: 'live',
+      keys: ['l'],
+      run: () => {
         if (!file) {
           setStatus('Open a log file first (p)');
           return;
@@ -262,50 +289,84 @@ export function DashboardApp({
           saveConfig({ watch: next }, configFile);
           return next;
         });
-        return;
-      }
-      if (input === 'p') {
-        setPickerOpen(true);
-        return;
-      }
-      if (input === 'r') {
+      },
+    },
+    {
+      id: 'picker.open',
+      title: 'open',
+      keys: ['p'],
+      run: () => setPickerOpen(true),
+    },
+    {
+      id: 'report.export',
+      title: 'report',
+      keys: ['r'],
+      run: () => {
         if (file) setStatus(onExportReport(file));
         else setStatus('Open a log file first (p)');
-        return;
-      }
-      if (input === 'j') {
+      },
+    },
+    {
+      id: 'json.export',
+      title: 'JSON',
+      keys: ['j'],
+      run: () => {
         if (file) setStatus(onExportJson(file));
         else setStatus('Open a log file first (p)');
-        return;
-      }
-      if (/^[1-5]$/.test(input)) {
-        const next = TABS[Number(input) - 1];
-        if (next) {
-          setTab(next.id);
+      },
+    },
+    {
+      id: 'session.prev',
+      title: 'previous session',
+      keys: [],
+      match: (_, key) => key.upArrow === true,
+      enabled: () => tab === 'summary' && newestSessions.length > 0,
+      hint: false,
+      run: () => setSessionIndex((i) => Math.max(0, i - 1)),
+    },
+    {
+      id: 'session.next',
+      title: 'next session',
+      keys: [],
+      match: (_, key) => key.downArrow === true,
+      enabled: () => tab === 'summary' && newestSessions.length > 0,
+      hint: false,
+      run: () =>
+        setSessionIndex((i) => Math.min(newestSessions.length - 1, i + 1)),
+    },
+    {
+      id: 'session.open',
+      title: 'open session',
+      keys: [],
+      match: (_, key) => key.return === true,
+      enabled: () => tab === 'summary' && newestSessions.length > 0,
+      hint: false,
+      run: () => {
+        const session = newestSessions[Math.max(0, sessionIndex)];
+        if (session && session.path) {
+          setFile(session.path);
           setWorldIndex(-1);
+          setStatus(`Opened ${session.logFileName}`);
         }
-        return;
-      }
-      // World letters work from any tab: a = whole session, b-z = worlds.
-      // They always land on the Summary with the selection applied.
-      if (/^[a-z]$/.test(input)) {
-        const letter = input.toLowerCase();
-        if (letter === 'a') {
-          setTab('summary');
-          setWorldIndex(-1);
-          return;
-        }
-        const index = letter.charCodeAt(0) - 'b'.charCodeAt(0);
-        if (index >= 0 && index < worlds.length) {
-          setTab('summary');
-          setWorldIndex(index);
-        }
-        return;
-      }
-      if (key.escape) {
+      },
+    },
+    {
+      id: 'nav.back',
+      title: 'back',
+      keys: [],
+      match: (_, key) => key.escape === true,
+      hint: false,
+      run: () => {
         if (worldIndex >= 0) setWorldIndex(-1);
         else setTab('summary');
-      }
+      },
+    },
+  ];
+  const helpLine = describeBindings(commands);
+
+  useInput(
+    (input, key) => {
+      findCommand(commands, input, key)?.run(input);
     },
     { isActive: !pickerOpen },
   );
@@ -392,7 +453,6 @@ export function DashboardApp({
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
-  const worlds = options.fps ? [...analysis.worldFpsMap.entries()] : [];
 
   // Placeholder mode never asks the parser for stats — no log, no chart.
   const sessionFps = analysis.content
@@ -559,7 +619,7 @@ export function DashboardApp({
                 color={i === worldIndex ? 'magenta' : undefined}
                 bold={i === worldIndex}
               >
-                {String.fromCharCode(97 + i + 1)} {worldName}
+                {WORLD_KEYS[i + 1] ?? ''} {worldName}
               </Text>
             </Text>
           ))}
@@ -1222,7 +1282,7 @@ export function DashboardApp({
       )}
 
       <Box>
-        <Text dimColor>{HELP_LINE}</Text>
+        <Text dimColor>{helpLine}</Text>
       </Box>
       {status && (
         <Box>
