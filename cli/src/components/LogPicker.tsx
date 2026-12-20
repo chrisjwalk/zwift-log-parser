@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import * as os from 'os';
 import {
@@ -10,7 +10,8 @@ import {
 // ---------------------------------------------------------------------------
 // Built-in log picker: lives inside the dashboard, so the app never hands
 // the terminal back and forth to a separate prompt library. Type to filter,
-// arrows + enter to open, escape to close.
+// arrows + enter to open, escape to close. The list is a scrolling window:
+// every choice is reachable no matter how many logs exist.
 // ---------------------------------------------------------------------------
 
 export const PICKER_VISIBLE_ROWS = 15;
@@ -49,6 +50,7 @@ export function LogPicker({
   const [currentDir, setCurrentDir] = useState(initialDir);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  const [scrollTop, setScrollTop] = useState(0);
 
   const choices = useMemo(
     () => buildPickerChoices(currentDir, ['.log', '.txt'], recentLogs, query),
@@ -57,18 +59,47 @@ export function LogPicker({
 
   useEffect(() => {
     setSelected(0);
+    setScrollTop(0);
   }, [query]);
 
   const clamped = Math.min(selected, Math.max(0, choices.length - 1));
 
+  // Moves the selection and keeps it inside the visible window — the
+  // window follows the selection rather than the other way around.
+  const select = (next: number) => {
+    const clampedNext = Math.max(0, Math.min(choices.length - 1, next));
+    setSelected(clampedNext);
+    if (clampedNext < scrollTop) {
+      setScrollTop(clampedNext);
+    } else if (clampedNext >= scrollTop + PICKER_VISIBLE_ROWS) {
+      setScrollTop(clampedNext - PICKER_VISIBLE_ROWS + 1);
+    }
+  };
+
   useInput(
     (input, key) => {
       if (key.upArrow) {
-        setSelected((i) => Math.max(0, i - 1));
+        select(clamped - 1);
         return;
       }
       if (key.downArrow) {
-        setSelected((i) => Math.min(choices.length - 1, i + 1));
+        select(clamped + 1);
+        return;
+      }
+      if (key.pageUp) {
+        select(clamped - PICKER_VISIBLE_ROWS);
+        return;
+      }
+      if (key.pageDown) {
+        select(clamped + PICKER_VISIBLE_ROWS);
+        return;
+      }
+      if (key.home) {
+        select(0);
+        return;
+      }
+      if (key.end) {
+        select(choices.length - 1);
         return;
       }
       if (key.return) {
@@ -115,6 +146,12 @@ export function LogPicker({
     { isActive: true },
   );
 
+  const visibleChoices = choices.slice(
+    scrollTop,
+    scrollTop + PICKER_VISIBLE_ROWS,
+  );
+  const hiddenBelow = choices.length - scrollTop - visibleChoices.length;
+
   return (
     <Box
       flexDirection="column"
@@ -126,7 +163,9 @@ export function LogPicker({
       <Text bold color="cyan">
         Open a Zwift log file
       </Text>
-      <Text dimColor>{currentDir}</Text>
+      <Text dimColor wrap="truncate-middle">
+        {currentDir}
+      </Text>
       <Text>
         {'❯ '}
         {query}
@@ -142,18 +181,27 @@ export function LogPicker({
           s: set this directory as the default logs directory
         </Text>
       )}
-      {choices.slice(0, PICKER_VISIBLE_ROWS).map((choice, i) => (
-        <Text
-          key={choice.path}
-          color={i === clamped ? 'cyan' : undefined}
-          bold={i === clamped}
-        >
-          {i === clamped ? '▶' : ' '} {choice.directory ? '📁' : '📄'}{' '}
-          {choice.name} <Text dimColor>{choice.description}</Text>
-        </Text>
-      ))}
+      {visibleChoices.map((choice, i) => {
+        const choiceIndex = scrollTop + i;
+        const highlighted = choiceIndex === clamped;
+        return (
+          <Text
+            key={choice.path}
+            color={highlighted ? 'cyan' : undefined}
+            bold={highlighted}
+            wrap="truncate"
+          >
+            {highlighted ? '▶' : ' '} {choice.directory ? '📁' : '📄'}{' '}
+            {choice.name} <Text dimColor>{choice.description}</Text>
+          </Text>
+        );
+      })}
+      {hiddenBelow > 0 && (
+        <Text dimColor>+{hiddenBelow} more — keep scrolling ↓</Text>
+      )}
       <Text dimColor>
-        type to filter · ↑↓ choose · enter open · esc back · q quit
+        type to filter · ↑↓ choose · PgUp/PgDn page · enter open · esc back · q
+        quit
       </Text>
     </Box>
   );

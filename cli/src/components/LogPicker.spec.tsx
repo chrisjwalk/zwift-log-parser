@@ -159,4 +159,87 @@ describe('LogPicker', () => {
     await tick();
     expect(onQuit).toHaveBeenCalled();
   });
+
+  describe('scrolling', () => {
+    const MANY = 30;
+
+    beforeEach(() => {
+      for (let i = 0; i < MANY; i += 1) {
+        const name = `Log (${String(i).padStart(2, '0')}).txt`;
+        writeFileSync(join(dir, name), 'content');
+        utimesSync(
+          join(dir, name),
+          new Date(Date.UTC(2026, 0, 1, 0, i)),
+          new Date(Date.UTC(2026, 0, 1, 0, i)),
+        );
+      }
+    });
+
+    const press = async (
+      stdin: ReturnType<typeof render>['stdin'],
+      seq: string,
+    ) => {
+      stdin.write(seq);
+      await tick();
+    };
+
+    it('reaches files beyond the first window by scrolling down', async () => {
+      const { stdin, lastFrame } = renderPicker();
+      // The oldest log is unreachable without scrolling (33 choices,
+      // 15 visible rows): the window starts on the newest files.
+      expect(lastFrame()).not.toContain('Log (00).txt');
+      expect(lastFrame()).toContain('more — keep scrolling');
+      for (let i = 0; i < MANY + 1; i += 1) {
+        await press(stdin, '\x1b[B'); // down
+      }
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('▶ 📄 Log (00).txt');
+      // only the parent-directory entry remains below the window
+      expect(frame).toContain('+1 more');
+    });
+
+    it('jumps a window with PageDown and back with PageUp', async () => {
+      const { stdin, lastFrame } = renderPicker();
+      await press(stdin, '\x1b[6~'); // PageDown
+      const afterPageDown = lastFrame() ?? '';
+      expect(afterPageDown).toContain('▶ 📄 Log (16).txt');
+      await press(stdin, '\x1b[5~'); // PageUp
+      const afterPageUp = lastFrame() ?? '';
+      expect(afterPageUp).toContain('▶ 📄 Log.txt');
+    });
+
+    it('jumps to the first and last choice with Home and End', async () => {
+      const { stdin, lastFrame } = renderPicker();
+      await press(stdin, '\x1b[F'); // End
+      expect(lastFrame()).toContain('▶ 📁 .. (parent directory)');
+      await press(stdin, '\x1b[H'); // Home
+      expect(lastFrame()).toContain('▶ 📄 Log.txt');
+    });
+
+    it('keeps the selection in view while scrolling', async () => {
+      const { stdin, lastFrame } = renderPicker();
+      for (let i = 0; i < 20; i += 1) {
+        await press(stdin, '\x1b[B');
+      }
+      const frame = lastFrame() ?? '';
+      // The highlighted row is inside the rendered window: its ▶ marker
+      // appears exactly once, at the bottom row of the scrolled window.
+      expect(frame.split('▶').length - 1).toBe(1);
+      expect(frame).toContain('▶ 📄 Log (11).txt');
+      expect(frame).toContain('Log (25).txt');
+    });
+
+    it('resets the scroll window when the query changes', async () => {
+      const { stdin, lastFrame } = renderPicker();
+      for (let i = 0; i < 20; i += 1) {
+        await press(stdin, '\x1b[B');
+      }
+      expect(lastFrame()).toContain('Log (11).txt');
+      stdin.write('1');
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('▶ 📄 Log (old 1).txt');
+      expect(frame).not.toContain('Log (00).txt');
+    });
+  });
 });
