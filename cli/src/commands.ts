@@ -5,7 +5,17 @@ import type { Key } from 'ink';
 // Commands are data (id/title/keys/run), matching is one pure function, and
 // the footer help line derives from the same registry so hints cannot drift
 // from the real bindings.
+//
+// Layering (#114 evaluation): @opentui/keymap itself was NOT adopted — its
+// hard dependency on @opentui/core drags the native-Rust renderer into
+// every install (~9-18MB of platform binaries) for a feature the Ink app
+// doesn't otherwise need. Its layer/mode design IS adopted here: commands
+// declare a mode ('base' | 'modal') and the matcher only runs commands
+// whose mode matches the active one; the modal stack (#117) decides which
+// layer is live.
 // ---------------------------------------------------------------------------
+
+export type CommandMode = 'base' | 'modal';
 
 export interface Command {
   id: string;
@@ -22,6 +32,9 @@ export interface Command {
   hint?: string | false;
   /** Disabled commands are skipped by the matcher and the footer. */
   enabled?: boolean | (() => boolean);
+  /** Layer the command belongs to — the matcher only runs commands whose
+   * mode matches the active one. Defaults to 'base'. */
+  mode?: CommandMode;
   /** Runs with the matched input string when triggered via `keys`. */
   run: (input?: string) => void;
 }
@@ -44,10 +57,14 @@ export function findCommand(
   commands: Command[],
   input: string,
   key: Key,
+  mode: CommandMode = 'base',
 ): Command | undefined {
   if (key.meta) return undefined;
   for (const command of commands) {
     if (!isEnabled(command)) continue;
+    // Unmarked commands belong to the base layer — modal commands can
+    // never leak into base, nor base commands into a modal.
+    if ((command.mode ?? 'base') !== mode) continue;
     if (command.match?.(input, key) === true) return command;
     if (command.keys.includes(input)) return command;
   }
