@@ -944,6 +944,7 @@ export class ZwiftLogParser {
     const marker = '] Launcher: ';
     const stats = {
       isLauncherLog: content.includes(marker),
+      launcherVersion: undefined as string | undefined,
       updateChecks: 0,
       lastEventTime: undefined as string | undefined,
     };
