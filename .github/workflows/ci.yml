@@ -33,7 +33,9 @@ jobs:
         run: bun lint
 
       - name: Lint commit messages (PRs)
-        if: github.event_name == 'pull_request'
+        # Dependabot commits don't reference GitHub issues (the repo's
+        # custom commitlint rule), so every dependabot PR would fail here.
+        if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
         run: bunx commitlint --from "origin/${{ github.base_ref }}" --to HEAD --verbose
 
       - name: Test
@@ -92,7 +94,7 @@ jobs:
 
       - name: Add coverage PR comment
         if: always() && github.event_name == 'pull_request' && steps.coverage.outputs.exists == 'true'
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4
         with:
           recreate: true
           path: code-coverage-results.md
