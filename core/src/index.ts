@@ -5,4 +5,7 @@ export * from './lib/diagnostics';
 export * from './lib/comparison';
 export * from './lib/recent-logs';
 export * from './lib/config';
+export * from './lib/fit';
+export * from './lib/fit-directory';
+export * from './lib/fit-merge';
 export * from './lib/device-pairings';
