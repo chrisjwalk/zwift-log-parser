@@ -532,7 +532,7 @@ describe('DashboardApp', () => {
       stdin.write('b'); // London
       await tick();
       expect(lastFrame()).toContain('📍 London');
-      expect(lastFrame()).toContain('esc back');
+      expect(lastFrame()).toContain('(click to return)');
       // the hero tiles follow the drill-down, score and grade included
       expect(lastFrame()).toContain('London Avg FPS');
       expect(lastFrame()).toContain('London P1 FPS');
@@ -1112,6 +1112,130 @@ describe('DashboardApp', () => {
       expect(frame).toContain('Diagnostics');
       expect(frame).toContain('No diagnosis');
       expect(frame).not.toContain('Performance Score:');
+    });
+  });
+
+  describe('mouse interaction', () => {
+    // SGR mouse press, 1-based: ESC[<button;x;yM
+    const click = (x: number, y: number) => `\x1b[<0;${x};${y}M`;
+
+    it('clicks a tab label on the nav strip to switch tabs', async () => {
+      const { stdin, lastFrame } = renderApp();
+      // Nav row is 1; "2. Session" spans columns 12-21 (1-based 13-22).
+      stdin.write(click(16, 2));
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Game Version:');
+      expect(frame).not.toContain('FPS — whole session');
+    });
+
+    it('clicks a world chip to drill into that world', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      // "b London" spans columns 81-89 on the nav row (1-based 82-90).
+      stdin.write(click(86, 2));
+      await tick();
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('📍 London');
+      expect(frame).toContain('(click to return)');
+    });
+
+    it('clicks the All chip to return to the whole session', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write(click(86, 2)); // b London
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+      // "a All" spans columns 74-79 (1-based 75-80).
+      stdin.write(click(77, 2));
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
+    });
+
+    it('ignores clicks that land on empty nav space', async () => {
+      const { stdin, lastFrame } = renderApp();
+      stdin.write(click(100, 2));
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
+    });
+
+    it('opens a log by clicking its row in the picker', async () => {
+      const { stdin, lastFrame } = renderApp({ logfile: null });
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Open a Zwift log file');
+      // Picker box starts at row 3; border + title + dir + query + s-hint
+      // put the first choice row at 8 (1-based y=9).
+      stdin.write(click(2, 9));
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
+    });
+
+    it('toggles out of a drill by clicking the same world chip again', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write(click(86, 2)); // b London
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+      stdin.write(click(86, 2)); // b London again — toggle out
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
+      expect(lastFrame()).not.toContain('📍 London');
+    });
+
+    it('returns to the whole session by clicking the drilled chart title', async () => {
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write(click(86, 2)); // b London
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+      // Title row: nav (1) + hero tiles (4 rows) + chart border (1) = 7
+      // (1-based 8).
+      stdin.write(click(3, 8));
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
+      expect(lastFrame()).not.toContain('📍 London');
+    });
+
+    it('lands clicks on the last character of a tab label', async () => {
+      const { stdin, lastFrame } = renderApp();
+      // "5. Diagnostics" spans 0-based 49-62 after the padding offset —
+      // the final "s" sits at column 62 (1-based 63).
+      stdin.write(click(63, 2));
+      await tick();
+      expect(lastFrame()).toContain('Performance Score:');
+    });
+
+    it('drills, switches worlds, and returns with ESC split delivery', async () => {
+      // Real ptys can deliver the ESC byte of an SGR sequence separately
+      // from the rest — the click must still land, and the stray escape
+      // event must not wedge the drill state.
+      (
+        mockMethods.parseFpsPerWorld as ReturnType<typeof vi.fn>
+      ).mockReturnValue(twoWorlds);
+      const { stdin, lastFrame } = renderApp();
+      stdin.write('\x1b');
+      await tick();
+      stdin.write('[<0;86;2M'); // b London, press arriving separately
+      await tick();
+      expect(lastFrame()).toContain('📍 London');
+      stdin.write('\x1b');
+      await tick();
+      stdin.write('[<0;96;2M'); // c Video
+      await tick();
+      expect(lastFrame()).toContain('📍 Video');
+      stdin.write('\x1b');
+      await tick();
+      stdin.write('[<0;77;2M'); // a All
+      await tick();
+      expect(lastFrame()).toContain('FPS — whole session');
     });
   });
 });

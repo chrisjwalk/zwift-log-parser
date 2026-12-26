@@ -7,6 +7,7 @@ import {
   resolveStartDir,
 } from '@zwift-log-parser/core';
 import { findCommand, type Command } from '../commands.js';
+import { parseMousePress } from '../mouse.js';
 
 // ---------------------------------------------------------------------------
 // Built-in log picker: lives inside the dashboard, so the app never hands
@@ -26,6 +27,11 @@ interface LogPickerProps {
   onQuit: () => void;
   /** Save the current directory as the default logs directory. */
   onSetDefaultDir?: (dir: string) => void;
+  /**
+   * The terminal row the picker's bordered box starts on (everything above
+   * it: banner and margins). Used to hit-test mouse clicks on choice rows.
+   */
+  mouseTopRow?: number;
 }
 
 export const SET_DEFAULT_DIR = '__set_default_dir__';
@@ -37,6 +43,7 @@ export function LogPicker({
   onCancel,
   onQuit,
   onSetDefaultDir,
+  mouseTopRow,
 }: LogPickerProps) {
   const initialDir = useMemo(
     () =>
@@ -57,6 +64,9 @@ export function LogPicker({
     () => buildPickerChoices(currentDir, ['.log', '.txt'], recentLogs, query),
     [currentDir, recentLogs, query],
   );
+
+  // Choices in a ref so the input handler can read them even when input
+  // arrives while React is mid-render (temporal-dead-zone safety).
 
   useEffect(() => {
     setSelected(0);
@@ -209,7 +219,39 @@ export function LogPicker({
 
   useInput(
     (input, key) => {
+      // Mouse clicks on choice rows: open the file, enter the directory.
+      // The rows start below the border, the title, the directory, the
+      // query, and the conditional hint lines; clicks land on the visible
+      // scroll window, so the row maps through scrollTop.
+      const press = parseMousePress(input);
+      if (press && press.button === 0 && mouseTopRow !== undefined) {
+        const firstChoiceRow =
+          mouseTopRow +
+          1 + // box border
+          3 + // title, directory, query
+          (choices.length === 0 ? 1 : 0) +
+          (onSetDefaultDir ? 1 : 0);
+        const visible = Math.min(choices.length, PICKER_VISIBLE_ROWS);
+        if (press.y >= firstChoiceRow && press.y < firstChoiceRow + visible) {
+          const choice = choices[scrollTop + (press.y - firstChoiceRow)];
+          if (choice) {
+            if (choice.path === SET_DEFAULT_DIR) {
+              onSetDefaultDir?.(currentDir);
+              return;
+            }
+            if (choice.directory) {
+              setCurrentDir(choice.path);
+              setQuery('');
+              return;
+            }
+            onPick(choice.path);
+            return;
+          }
+        }
+        return; // clicks inside the picker are picker business
+      }
       findCommand(pickerCommands, input, key, 'modal')?.run(input);
+
     },
     { isActive: true },
   );
