@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.7.0...zwift-log-parser-v0.8.0) (2026-12-26)
+
+
+### Features
+
+* adopt the opentui survey patterns — text utils, scrollable picker, modal stack, layered keybindings ([#124](https://github.com/chrisjwalk/zwift-log-parser/issues/124)) ([4e1aa08](https://github.com/chrisjwalk/zwift-log-parser/commit/4e1aa0848d1744c6c3d3319c948cb16ae6286e48))
+* command registry with self-syncing key hints ([#122](https://github.com/chrisjwalk/zwift-log-parser/issues/122)) ([0887b82](https://github.com/chrisjwalk/zwift-log-parser/commit/0887b828ef81a0a34180631d3aec8db1a53fc469)), refs [#113](https://github.com/chrisjwalk/zwift-log-parser/issues/113)
+* mouse interaction for tabs, world chips, and the log picker ([#108](https://github.com/chrisjwalk/zwift-log-parser/issues/108)) ([0589594](https://github.com/chrisjwalk/zwift-log-parser/commit/0589594771f040aa110389418b548f21846ba6fc)), refs [#107](https://github.com/chrisjwalk/zwift-log-parser/issues/107)
+* parse fit activity files for performance data ([#126](https://github.com/chrisjwalk/zwift-log-parser/issues/126)) ([185d5a5](https://github.com/chrisjwalk/zwift-log-parser/commit/185d5a5b751d1e241c6c1b88b4b35b58a867fc39)), refs [#91](https://github.com/chrisjwalk/zwift-log-parser/issues/91)
+
+
+### Bug Fixes
+
+* **core:** add missing launcherVersion to launcher stats initializer ([#121](https://github.com/chrisjwalk/zwift-log-parser/issues/121)) ([85d5594](https://github.com/chrisjwalk/zwift-log-parser/commit/85d5594c8dc98db79b1426ff49abd222b01339a8)), refs [#111](https://github.com/chrisjwalk/zwift-log-parser/issues/111)
+
 ## [0.7.0](https://github.com/chrisjwalk/zwift-log-parser/compare/zwift-log-parser-v0.6.0...zwift-log-parser-v0.7.0) (2026-12-12)
 
 
