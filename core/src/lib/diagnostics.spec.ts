@@ -347,6 +347,7 @@ describe('diagnoseSession tips', () => {
         ctSFailures: 0,
         curlErrors: 2,
         znetErrors: 1,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [],
       },
     });
@@ -596,7 +597,7 @@ describe('diagnoseSession tips', () => {
     const power = diagnoseSession({
       fps: stats(),
       devices: [{ name: 'KICKR', roles: ['Power', 'Controllable Trainer'] }],
-      deviceStats: [{ name: 'KICKR', disconnects: 2 }],
+      deviceStats: [{ name: 'KICKR', disconnects: 2, errorDisconnects: 2 }],
     });
     expect(
       power?.tips.some(
@@ -607,7 +608,7 @@ describe('diagnoseSession tips', () => {
     const hr = diagnoseSession({
       fps: stats(),
       devices: [{ name: 'HRM', roles: ['Heart Rate'] }],
-      deviceStats: [{ name: 'HRM', disconnects: 1 }],
+      deviceStats: [{ name: 'HRM', disconnects: 1, errorDisconnects: 1 }],
     });
     expect(
       hr?.tips.some(
@@ -619,7 +620,9 @@ describe('diagnoseSession tips', () => {
     const cadence = diagnoseSession({
       fps: stats(),
       devices: [{ name: 'CadencePod', roles: ['Cadence'] }],
-      deviceStats: [{ name: 'CadencePod', disconnects: 4 }],
+      deviceStats: [
+        { name: 'CadencePod', disconnects: 4, errorDisconnects: 4 },
+      ],
     });
     expect(
       cadence?.tips.some(
@@ -632,7 +635,7 @@ describe('diagnoseSession tips', () => {
     const result = diagnoseSession({
       fps: stats(),
       devices: [{ name: 'KICKR', roles: ['Power'] }],
-      deviceStats: [{ name: 'KICKR', disconnects: 0 }],
+      deviceStats: [{ name: 'KICKR', disconnects: 0, errorDisconnects: 0 }],
     });
     expect(result?.tips.some((t) => t.text.includes('power device'))).toBe(
       false,

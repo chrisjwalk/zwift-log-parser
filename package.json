@@ -29,6 +29,7 @@
     "clean": "rimraf dist",
     "pack": "npm pack --pack-destination dist",
     "lint": "eslint core/src cli/src",
+    "typecheck": "tsc -p core --noEmit && tsc -p cli/tsconfig.app.json --noEmit",
     "test": "bun test",
     "prepare": "husky"
   },

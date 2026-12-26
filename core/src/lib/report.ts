@@ -8,6 +8,7 @@ import {
   sortSessions,
 } from './comparison';
 import type { ComparisonSession, ConfigChange } from './comparison';
+export type { ComparisonSession };
 import type { Diagnosis, TipSeverity } from './diagnostics';
 import type { AntDevice, ZpDevice } from './device-pairings';
 import type {

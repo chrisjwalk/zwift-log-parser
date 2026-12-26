@@ -32,6 +32,9 @@ jobs:
       - name: Lint
         run: bun lint
 
+      - name: Typecheck
+        run: bun run typecheck
+
       - name: Lint commit messages (PRs)
         # Dependabot commits don't reference GitHub issues (the repo's
         # custom commitlint rule), so every dependabot PR would fail here.

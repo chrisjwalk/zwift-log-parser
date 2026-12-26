@@ -91,11 +91,13 @@ export function useLogAnalysis(
   logfile: string,
   options: AppOptions,
   parserFactory?: () => ZwiftLogParser,
+  revision?: number,
 ): LoadedOrErrorAnalysis;
 export function useLogAnalysis(
   logfile: string | undefined,
   options: AppOptions,
   parserFactory?: () => ZwiftLogParser,
+  revision?: number,
 ): LogAnalysis;
 export function useLogAnalysis(
   logfile: string | undefined,

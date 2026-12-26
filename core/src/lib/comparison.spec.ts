@@ -187,6 +187,7 @@ describe('groupBySetting', () => {
     max: 60,
     p1: 55,
     p95,
+    stdev: 1,
     count: 100,
   });
 
