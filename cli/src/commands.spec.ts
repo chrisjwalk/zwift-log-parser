@@ -93,6 +93,21 @@ describe('findCommand', () => {
     const commands = [command({ id: 'quit', keys: ['q'] })];
     expect(findCommand(commands, 'q', key({ meta: true }))).toBeUndefined();
   });
+
+  it('only runs commands whose mode matches the active layer', () => {
+    const commands = [
+      command({ id: 'modal-cmd', keys: ['x'], mode: 'modal' }),
+      command({ id: 'base-cmd', keys: ['x'], mode: 'base' }),
+    ];
+    expect(findCommand(commands, 'x', key(), 'base')?.id).toBe('base-cmd');
+    expect(findCommand(commands, 'x', key(), 'modal')?.id).toBe('modal-cmd');
+  });
+
+  it('treats unmarked commands as base-layer only', () => {
+    const commands = [command({ id: 'plain', keys: ['x'] })];
+    expect(findCommand(commands, 'x', key(), 'base')?.id).toBe('plain');
+    expect(findCommand(commands, 'x', key(), 'modal')).toBeUndefined();
+  });
 });
 
 describe('describeBindings', () => {

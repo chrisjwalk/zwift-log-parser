@@ -1,5 +1,11 @@
-import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Box, Text, useInput } from 'ink';
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Box, Text, useFocusManager, useInput } from 'ink';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as asciichart from 'asciichart';
@@ -28,6 +34,13 @@ import {
   type TerminalSize,
 } from './dashboard-layout.js';
 import { describeBindings, findCommand, type Command } from './commands.js';
+import {
+  isModalOpen,
+  popModal,
+  pushModal,
+  type ModalStack,
+} from './modal-stack.js';
+import { padEndWidth, textWidth, truncateMiddle } from './text-width.js';
 import { useLogAnalysis } from './use-log-analysis.js';
 import type { AppOptions } from './App.js';
 
@@ -128,7 +141,7 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
   return (
     <Text>
       {'  '}
-      {label.padEnd(17)}
+      {padEndWidth(label, 17)}
       <Text color="cyan">{value}</Text>
     </Text>
   );
@@ -138,6 +151,9 @@ function FieldRow({ label, value }: { label: string; value?: string }) {
 // world has an unambiguous key; worlds 7+ were keyboard-unreachable
 // before. 'a' is the whole-session key and occupies index 0.
 const WORLD_KEYS = 'abcdefghikmnostuvwxyz' as const;
+
+/** Modal stack ids. */
+const PICKER_MODAL = 'log-picker';
 
 export function DashboardApp({
   logfile,
@@ -156,7 +172,26 @@ export function DashboardApp({
   logsDir,
 }: DashboardAppProps) {
   const [file, setFile] = useState<string | null>(logfile);
-  const [pickerOpen, setPickerOpen] = useState(logfile === null);
+  const [modalStack, setModalStack] = useState<ModalStack>(
+    logfile === null ? [PICKER_MODAL] : [],
+  );
+  const pickerOpen = isModalOpen(modalStack, PICKER_MODAL);
+
+  // Modal focus save/restore (OpenCode's dialog pattern): remember the
+  // focused component before a modal opens and hand focus back when the
+  // stack empties. Dormant today — the dashboard has no focusable
+  // components yet — and ready the moment it grows some.
+  const { focus, activeId } = useFocusManager();
+  const restoreFocusId = useRef<string | undefined>(undefined);
+  const openModal = (id: string) => {
+    restoreFocusId.current = activeId;
+    setModalStack((stack) => pushModal(stack, id));
+  };
+  const closeModal = () => {
+    setModalStack((stack) => popModal(stack));
+    const restore = restoreFocusId.current;
+    if (restore) focus(restore);
+  };
   const [tab, setTab] = useState<TabId>('summary');
   const [worldIndex, setWorldIndex] = useState(-1); // -1 = whole session
   const [status, setStatus] = useState<string | null>(null);
@@ -295,7 +330,7 @@ export function DashboardApp({
       id: 'picker.open',
       title: 'open',
       keys: ['p'],
-      run: () => setPickerOpen(true),
+      run: () => openModal(PICKER_MODAL),
     },
     {
       id: 'report.export',
@@ -368,7 +403,7 @@ export function DashboardApp({
     (input, key) => {
       findCommand(commands, input, key)?.run(input);
     },
-    { isActive: !pickerOpen },
+    { isActive: modalStack.length === 0 },
   );
 
   if (analysis.error) {
@@ -450,6 +485,17 @@ export function DashboardApp({
 
   const termHeight = terminalSize?.height ?? liveSize.rows ?? 24;
   const termWidth = terminalSize?.width ?? liveSize.columns ?? 80;
+  // Long log paths wrap the header; keep the path to the width budget so
+  // the header always fits on one line (width-aware, CJK/emoji-safe).
+  const headerFilePath = file
+    ? truncateMiddle(
+        file,
+        Math.max(
+          24,
+          termWidth - textWidth(`🚴 Zwift Log Parser v${version}`) - 8,
+        ),
+      )
+    : null;
   const loaded = analysis.content !== null;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
@@ -568,15 +614,15 @@ export function DashboardApp({
             onPick={(picked) => {
               setFile(picked);
               saveRecentLog(picked, recentLogsPath);
-              setPickerOpen(false);
+              closeModal();
               setStatus(null);
               setWorldIndex(-1);
             }}
-            onCancel={() => setPickerOpen(false)}
+            onCancel={closeModal}
             onQuit={onExit}
             onSetDefaultDir={(dir) => {
               saveConfig({ logsDir: dir });
-              setPickerOpen(false);
+              closeModal();
               setStatus(`Default logs directory set to ${dir}`);
             }}
           />
@@ -1200,7 +1246,7 @@ export function DashboardApp({
         {file && (
           <Text dimColor>
             {' · '}
-            {file} · {metadata?.logTime ?? ''}
+            {headerFilePath} · {metadata?.logTime ?? ''}
           </Text>
         )}
         {watching && <Text color="green"> ● live</Text>}
