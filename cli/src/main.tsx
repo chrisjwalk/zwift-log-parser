@@ -65,7 +65,7 @@ const main = async (): Promise<void> => {
     routes: options.routes,
     metadata: options.metadata,
   };
-  let logfile = program.args[0];
+  let logfile: string | null = program.args[0] ?? null;
   const explicitReportPath =
     typeof options.report === 'string' ? options.report : undefined;
   const reportTarget = explicitReportPath ?? logfile;
@@ -102,6 +102,22 @@ const main = async (): Promise<void> => {
     stdoutIsTTY: Boolean(process.stdout.isTTY),
     staticFlag: options.static,
   });
+
+  // JSON, report, and static rendering all need a concrete log file —
+  // the default resolution above only applies to the interactive dashboard.
+  // The helper exits on a missing file, so callers get a narrowed string.
+  const requireLogfile = (): string => {
+    if (!logfile) {
+      console.error(
+        chalk.red.bold('✗ Error: ') +
+          chalk.red(
+            'No log file provided. Point the CLI at one, e.g. zwift-log-parser Log.txt',
+          ),
+      );
+      process.exit(1);
+    }
+    return logfile;
+  };
 
   if (options.watch && mode !== 'interactive') {
     console.error(
@@ -146,7 +162,9 @@ const main = async (): Promise<void> => {
 
   // JSON output — no Ink needed
   if (options.json) {
-    console.log(JSON.stringify(buildJsonOutput(logfile, tuiOptions), null, 2));
+    console.log(
+      JSON.stringify(buildJsonOutput(requireLogfile(), tuiOptions), null, 2),
+    );
     return;
   }
 
@@ -221,7 +239,7 @@ const main = async (): Promise<void> => {
     }
 
     const reportPath = writeSingleReport(
-      logfile,
+      requireLogfile(),
       explicitReportPath,
       appVersion,
     );
@@ -234,7 +252,7 @@ const main = async (): Promise<void> => {
   if (mode === 'static') {
     const { waitUntilExit } = render(
       React.createElement(App, {
-        logfile,
+        logfile: requireLogfile(),
         options: tuiOptions,
         version: appVersion,
       }),

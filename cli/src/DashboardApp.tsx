@@ -497,6 +497,9 @@ export function DashboardApp({
       )
     : null;
   const loaded = analysis.content !== null;
+  // The loaded analysis or undefined — hoisted consts below can't rely on
+  // control-flow narrowing, so they read through this alias.
+  const loadedAnalysis = loaded ? analysis : undefined;
   const metadata = analysis.content?.metadata;
   const entries = analysis.content?.fps ?? [];
 
@@ -531,7 +534,7 @@ export function DashboardApp({
           networkStats: analysis.networkStats,
         })
       : undefined;
-  const activeDiagnosis = worldDiagnosis ?? analysis.diagnosis;
+  const activeDiagnosis = worldDiagnosis ?? loadedAnalysis?.diagnosis;
   // Cap the tip list so the footer always fits — the rest collapse into
   // one "+N more" line.
   const MAX_TIPS = 3;
@@ -565,7 +568,9 @@ export function DashboardApp({
     {
       id: 'diagnostics',
       rows: activeDiagnosis
-        ? 3 + tipRows + (analysis.videoExcludedSamples > 0 ? 1 : 0)
+        ? 3 +
+          tipRows +
+          ((loadedAnalysis?.videoExcludedSamples ?? 0) > 0 ? 1 : 0)
         : 0,
     },
     { id: 'session', rows: 9 },
@@ -759,10 +764,10 @@ export function DashboardApp({
           {hiddenTipCount > 0 && (
             <Text dimColor>+{hiddenTipCount} more tips in the full report</Text>
           )}
-          {analysis.videoExcludedSamples > 0 && (
+          {(loadedAnalysis?.videoExcludedSamples ?? 0) > 0 && (
             <Text dimColor>
-              {analysis.videoExcludedSamples} video cooldown samples excluded
-              from the score
+              {loadedAnalysis?.videoExcludedSamples} video cooldown samples
+              excluded from the score
             </Text>
           )}
         </SectionCard>
@@ -770,7 +775,7 @@ export function DashboardApp({
       {shownInfoCards.has('session') && (
         <SectionCard title="Session">
           <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
-          <FieldRow label="Duration:" value={analysis.sessionDuration} />
+          <FieldRow label="Duration:" value={loadedAnalysis?.sessionDuration} />
           <FieldRow label="GPU:" value={metadata?.gpu} />
           <FieldRow label="Resolution:" value={metadata?.resolution} />
           <FieldRow label="Shadow Res:" value={metadata?.shadowResolution} />
@@ -854,7 +859,7 @@ export function DashboardApp({
   const sessionCard = (
     <SectionCard title="Session">
       <FieldRow label="Log Date/Time:" value={metadata?.logTime} />
-      <FieldRow label="Duration:" value={analysis.sessionDuration} />
+      <FieldRow label="Duration:" value={loadedAnalysis?.sessionDuration} />
       <FieldRow label="Game Version:" value={metadata?.gameVersion} />
       <FieldRow label="Device:" value={metadata?.device} />
       <FieldRow label="Config:" value={metadata?.config} />
@@ -936,7 +941,7 @@ export function DashboardApp({
         />
       )}
       {analysis.latencyTestFailures.length > 0 && (
-        <Text marginTop={1}>
+        <Text>
           {'  '}
           <Text color={TIP_COLORS.serious}>
             ⚠ {analysis.latencyTestFailures.length} latency threshold test
@@ -945,7 +950,7 @@ export function DashboardApp({
         </Text>
       )}
       {analysis.worldClockOffsets.length > 0 && (
-        <Text dimColor marginTop={1}>
+        <Text dimColor>
           {'  '}
           {analysis.worldClockOffsets.length} clock offset update
           {analysis.worldClockOffsets.length === 1 ? '' : 's'} · worst{' '}
@@ -1134,7 +1139,7 @@ export function DashboardApp({
         </Box>
       )}
       {analysis.companionApp.attempts > 0 && (
-        <Text dimColor marginTop={1}>
+        <Text dimColor>
           {'  '}
           Companion app connected {analysis.companionApp.attempts} time
           {analysis.companionApp.attempts === 1 ? '' : 's'} · last{' '}
@@ -1203,11 +1208,11 @@ export function DashboardApp({
               <Text color={TIP_COLORS[tip.severity]}>{tip.text}</Text>
             </Text>
           ))}
-          {analysis.videoExcludedSamples > 0 && (
+          {(loadedAnalysis?.videoExcludedSamples ?? 0) > 0 && (
             <Text dimColor>
               {'  '}
-              {analysis.videoExcludedSamples} video cooldown samples excluded
-              from the score
+              {loadedAnalysis?.videoExcludedSamples} video cooldown samples
+              excluded from the score
             </Text>
           )}
         </>

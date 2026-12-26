@@ -87,7 +87,7 @@ export function DevicesPanel(props: DevicesPanelProps) {
             <Text key={device.channel}>
               {'  '}
               <Text color="white">
-                {(device.model ?? device.deviceId).padEnd(24)}
+                {String(device.model ?? device.deviceId).padEnd(24)}
               </Text>
               <Text color="magenta">
                 {device.profile ?? 'ANT+'} · chan {device.channel}

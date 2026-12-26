@@ -8,9 +8,9 @@ import { LogPicker } from './LogPicker.js';
 
 describe('LogPicker', () => {
   let dir: string;
-  let onPick: ReturnType<typeof vi.fn>;
-  let onCancel: ReturnType<typeof vi.fn>;
-  let onQuit: ReturnType<typeof vi.fn>;
+  let onPick: ReturnType<typeof vi.fn<(logfile: string) => void>>;
+  let onCancel: ReturnType<typeof vi.fn<() => void>>;
+  let onQuit: ReturnType<typeof vi.fn<() => void>>;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'zlp-picker-'));

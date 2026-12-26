@@ -35,7 +35,7 @@ export function App({
     exit();
   }, [exit]);
 
-  if (analysis.error) {
+  if (analysis.error !== null) {
     return (
       <Box>
         <Text color="red" bold>

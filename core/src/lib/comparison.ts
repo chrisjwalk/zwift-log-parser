@@ -105,9 +105,7 @@ export function parseLogTime(value: string | undefined): string | undefined {
  * Chronological copy of sessions: dated sessions first (by log time, then
  * file name), then undated sessions (by file name). Does not mutate input.
  */
-export function sortSessions(
-  sessions: ComparisonSession[],
-): ComparisonSession[] {
+export function sortSessions<T extends ComparisonSession>(sessions: T[]): T[] {
   return [...sessions].sort((a, b) => {
     const aDate = parseLogTime(a.date);
     const bDate = parseLogTime(b.date);

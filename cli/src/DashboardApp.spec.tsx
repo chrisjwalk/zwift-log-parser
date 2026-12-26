@@ -38,7 +38,7 @@ const twoWorlds = new Map([
 describe('DashboardApp', () => {
   let mockMethods: ZwiftLogParser;
   let parserFactory: () => ZwiftLogParser;
-  let onExit: ReturnType<typeof vi.fn>;
+  let onExit: ReturnType<typeof vi.fn<() => void>>;
   let onExportReport: ReturnType<typeof vi.fn<(logfile: string) => string>>;
   let onExportJson: ReturnType<typeof vi.fn<(logfile: string) => string>>;
   let recentFile: string;

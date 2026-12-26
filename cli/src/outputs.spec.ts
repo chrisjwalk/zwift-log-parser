@@ -111,7 +111,13 @@ describe('outputs', () => {
     const allOptions = { fps: true, routes: true, metadata: true };
 
     it('matches the --json shape with durations and stripped distances', () => {
-      const json = buildJsonOutput(join(dir, 'Log.txt'), allOptions, parser);
+      const json = buildJsonOutput(
+        join(dir, 'Log.txt'),
+        allOptions,
+        parser,
+      ) as {
+        worlds?: Array<{ name: string }>;
+      } & Record<string, unknown>;
       expect(json.metadata).toEqual({ gameVersion: '1.0.0', device: 'PC' });
       expect(json.networkStats).toEqual({ tcpDisconnects: 0, udpTimeouts: 0 });
       expect(json.routes).toEqual([

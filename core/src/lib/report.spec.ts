@@ -136,6 +136,7 @@ describe('generateReportHtml', () => {
         ctSFailures: 2,
         curlErrors: 1,
         znetErrors: 1,
+        tcpTimeouts: 0,
         connectionManagerDisconnects: [
           { seconds: 12, time: '12:00:00' },
           { seconds: 3, time: '12:05:00' },
@@ -281,6 +282,7 @@ describe('generateComparisonReportHtml', () => {
     max: 61,
     p1,
     p95,
+    stdev: 1,
     count,
   });
 
